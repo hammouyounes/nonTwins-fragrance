@@ -8,4 +8,153 @@ import { formatPrice } from "@/lib/products"
 import { useCart } from "@/lib/cart-context"
 import { OrderForm } from "@/components/order-form"
 
-export function ProductDetail({product}:{product:Product}){const [size,setSize]=useState<"10 ML"|"20 ML">("10 ML");const [quantity,setQuantity]=useState(1);const [added,setAdded]=useState(false);const {add}=useCart();const option=product.sizes.find(s=>s.size===size)!;return <main className="detail-page"><Link href="/parfums" className="back-link"><ArrowLeft size={15}/> Retour aux parfums</Link><div className="detail-grid"><div className="detail-photo"><Image src={product.image} alt={`Flacon décant ${product.name}`} fill priority sizes="(max-width: 760px) 100vw, 50vw"/><span className="photo-caption">LA COLLECTION NONTWINS · {product.category.toUpperCase()}</span></div><div className="detail-info"><span className="eyebrow">{product.brand}</span><h1>{product.name}</h1><p className="detail-description">{product.description}</p><div className="detail-rating"><span>✳</span> Une fragrance sélectionnée avec soin</div><div className="detail-divider"/><div className="detail-label"><span>Choisissez votre format</span><span className="detail-help">Décant authentique</span></div><div className="size-options">{product.sizes.map(item=><button key={item.size} disabled={!item.available} onClick={()=>setSize(item.size)} className={`size-option ${size===item.size?"selected":""} ${!item.available?"unavailable":""}`} aria-pressed={size===item.size}><span>{item.size}</span><strong>{formatPrice(item.price)}</strong>{!item.available&&<small>Épuisé</small>}</button>)}</div><div className={`availability ${option.available?"":"unavailable-text"}`}><span className="availability-dot"/>{option.available?"En stock — prêt à être préparé":"Indisponible dans ce format"}</div><div className="purchase-row"><div className="quantity-control" aria-label="Quantité"><button onClick={()=>setQuantity(Math.max(1,quantity-1))} aria-label="Réduire la quantité"><Minus size={15}/></button><span aria-live="polite">{quantity}</span><button onClick={()=>setQuantity(quantity+1)} aria-label="Augmenter la quantité"><Plus size={15}/></button></div><span className="detail-total">{formatPrice(option.price*quantity)}</span></div>{option.available?<OrderForm items={[{product,size,quantity}]} buttonLabel="Commander via WhatsApp"/>:<button className="button button-whatsapp full-width button-disabled" disabled>Indisponible dans ce format</button>}<button className="button button-outline full-width" disabled={!option.available} onClick={()=>{add(product,size,quantity);setAdded(true);window.setTimeout(()=>setAdded(false),1800)}}>{added?<><Check size={16}/> Ajouté au panier</>:<><ShoppingBag size={16}/> Ajouter au panier</>}</button><div className="detail-assurances"><span>✓ Parfum authentique</span><span>✓ Préparé avec soin</span><span>✓ Paiement à la livraison</span></div><div className="notes-block"><span className="eyebrow">Pyramide olfactive</span>{([ ["Notes de tête",product.notes.top],["Notes de cœur",product.notes.heart],["Notes de fond",product.notes.base]] as const).map(([label,value])=><div className="note-row" key={label}><span>{label}</span><strong>{value}</strong></div>)}</div></div></div></main>}
+export function ProductDetail({ product }: { product: Product }) {
+  const [size, setSize] = useState<string>(product.sizes[0]?.size || "10 ML")
+  const [quantity, setQuantity] = useState(1)
+  const [added, setAdded] = useState(false)
+  const { add } = useCart()
+
+  const option =
+    product.sizes.find((s) => s.size === size) ||
+    product.sizes[0] || {
+      size: "10 ML",
+      price: 0,
+      available: false,
+    }
+
+  return (
+    <main className="detail-page">
+      <Link href="/parfums" className="back-link">
+        <ArrowLeft size={15} /> Retour aux parfums
+      </Link>
+      <div className="detail-grid">
+        <div className="detail-photo">
+          <Image
+            src={product.image}
+            alt={`Flacon décant ${product.name}`}
+            fill
+            priority
+            sizes="(max-width: 760px) 100vw, 50vw"
+          />
+          <span className="photo-caption">
+            LA COLLECTION NONTWINS · {product.category.toUpperCase()}
+          </span>
+        </div>
+        <div className="detail-info">
+          <span className="eyebrow">{product.brand}</span>
+          <h1>{product.name}</h1>
+          <p className="detail-description">{product.description}</p>
+          <div className="detail-rating">
+            <span>✳</span> Une fragrance sélectionnée avec soin
+          </div>
+          <div className="detail-divider" />
+          <div className="detail-label">
+            <span>Choisissez votre format</span>
+            <span className="detail-help">Décant authentique</span>
+          </div>
+          <div className="size-options">
+            {product.sizes.map((item) => (
+              <button
+                key={item.size}
+                disabled={!item.available}
+                onClick={() => setSize(item.size)}
+                className={`size-option ${size === item.size ? "selected" : ""} ${
+                  !item.available ? "unavailable" : ""
+                }`}
+                aria-pressed={size === item.size}
+              >
+                <span>{item.size}</span>
+                <strong>{formatPrice(item.price)}</strong>
+                {!item.available && <small>Épuisé</small>}
+              </button>
+            ))}
+          </div>
+          <div
+            className={`availability ${
+              option.available ? "" : "unavailable-text"
+            }`}
+          >
+            <span className="availability-dot" />
+            {option.available
+              ? "En stock — prêt à être préparé"
+              : "Indisponible dans ce format"}
+          </div>
+          <div className="purchase-row">
+            <div className="quantity-control" aria-label="Quantité">
+              <button
+                onClick={() => setQuantity(Math.max(1, quantity - 1))}
+                aria-label="Réduire la quantité"
+              >
+                <Minus size={15} />
+              </button>
+              <span aria-live="polite">{quantity}</span>
+              <button
+                onClick={() => setQuantity(quantity + 1)}
+                aria-label="Augmenter la quantité"
+              >
+                <Plus size={15} />
+              </button>
+            </div>
+            <span className="detail-total">
+              {formatPrice(option.price * quantity)}
+            </span>
+          </div>
+          {option.available ? (
+            <OrderForm
+              items={[{ product, size, quantity }]}
+              buttonLabel="Commander via WhatsApp"
+            />
+          ) : (
+            <button
+              className="button button-whatsapp full-width button-disabled"
+              disabled
+            >
+              Indisponible dans ce format
+            </button>
+          )}
+          <button
+            className="button button-outline full-width"
+            disabled={!option.available}
+            onClick={() => {
+              add(product, size, quantity)
+              setAdded(true)
+              window.setTimeout(() => setAdded(false), 1800)
+            }}
+          >
+            {added ? (
+              <>
+                <Check size={16} /> Ajouté au panier
+              </>
+            ) : (
+              <>
+                <ShoppingBag size={16} /> Ajouter au panier
+              </>
+            )}
+          </button>
+          <div className="detail-assurances">
+            <span>✓ Parfum authentique</span>
+            <span>✓ Préparé avec soin</span>
+            <span>✓ Paiement à la livraison</span>
+          </div>
+          {product.notes && (
+            <div className="notes-block">
+              <span className="eyebrow">Pyramide olfactive</span>
+              {([
+                ["Notes de tête", product.notes.top],
+                ["Notes de cœur", product.notes.heart],
+                ["Notes de fond", product.notes.base],
+              ] as const)
+                .filter(([_, value]) => Boolean(value))
+                .map(([label, value]) => (
+                  <div className="note-row" key={label}>
+                    <span>{label}</span>
+                    <strong>{value}</strong>
+                  </div>
+                ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </main>
+  )
+}

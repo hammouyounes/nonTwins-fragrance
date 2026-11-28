@@ -1,18 +1,182 @@
-export type SizeOption = { size: "10 ML" | "20 ML"; price: number; available: boolean }
+export type SizeOption = {
+  size: string
+  price: number
+  available: boolean
+}
+
 export type Product = {
   id: string
   slug: string
   name: string
   brand: string
-  category: "Homme" | "Femme" | "Mixte"
+  category: "Homme" | "Femme" | "Mixte" | string
   description: string
   image: string
-  notes: { top: string; heart: string; base: string }
+  notes?: { top?: string; heart?: string; base?: string }
   sizes: SizeOption[]
   featured?: boolean
   bestseller?: boolean
+  isActive?: boolean
+  productType?: string
+  fragranceFamily?: string
 }
 
+export const formatPrice = (price: number) => `${price} DH`
+
+/**
+ * Maps a relational Supabase products row (with product_variants and product_images)
+ * to the application Product model.
+ */
+export function mapDbProductToProduct(row: any): Product {
+  // Sort variants by size_ml ascending
+  const sortedVariants = Array.isArray(row.product_variants)
+    ? [...row.product_variants].sort((a: any, b: any) => (a.size_ml || 0) - (b.size_ml || 0))
+    : []
+
+  const sizes: SizeOption[] = sortedVariants.map((v: any) => ({
+    size: `${v.size_ml} ML`,
+    price: Number(v.price) || 0,
+    available: Boolean(v.is_available && (v.stock_quantity === undefined || v.stock_quantity > 0)),
+  }))
+
+  const fallbackSizes: SizeOption[] = [
+    { size: "10 ML", price: 80, available: true },
+    { size: "20 ML", price: 150, available: true },
+  ]
+
+  // Find primary image or first available image
+  const primaryImg =
+    row.product_images?.find((img: any) => img.is_primary)?.image_url ||
+    row.product_images?.[0]?.image_url ||
+    "/images/hero-perfume.png"
+
+  // Standardize category
+  let categoryName = row.category || "Mixte"
+  if (row.gender === "men" && (!row.category || row.category.toLowerCase().includes("men"))) {
+    categoryName = "Homme"
+  } else if (row.gender === "women" && (!row.category || row.category.toLowerCase().includes("women"))) {
+    categoryName = "Femme"
+  }
+
+  // Olfactory notes from fragrance family if available
+  const notes = row.fragrance_family
+    ? {
+        top: `${row.fragrance_family} · Éclat aromatique`,
+        heart: "Accord signature d'exception",
+        base: "Sillage boisé et ambré raffiné",
+      }
+    : undefined
+
+  return {
+    id: String(row.id),
+    slug: row.slug,
+    name: row.name,
+    brand: row.brand,
+    category: categoryName,
+    description: row.description || "",
+    image: primaryImg,
+    notes,
+    sizes: sizes.length > 0 ? sizes : fallbackSizes,
+    featured: Boolean(row.is_featured),
+    bestseller: Boolean(row.is_featured),
+    isActive: Boolean(row.is_active),
+    productType: row.product_type,
+    fragranceFamily: row.fragrance_family,
+  }
+}
+
+/**
+ * Fetches products from Supabase database.
+ * Falls back to static seed products if database is unreachable or empty.
+ */
+export async function getProductsFromDB(options?: { onlyActive?: boolean }): Promise<Product[]> {
+  try {
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
+    const supabaseKey =
+      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+
+    if (!supabaseUrl || !supabaseKey) {
+      return products
+    }
+
+    const res = await fetch(
+      `${supabaseUrl}/rest/v1/products?select=*,product_variants(*),product_images(*)&order=created_at.desc`,
+      {
+        headers: {
+          apikey: supabaseKey,
+          Authorization: `Bearer ${supabaseKey}`,
+        },
+        next: { revalidate: 10 },
+      }
+    )
+
+    if (!res.ok) {
+      console.warn("Could not fetch products from Supabase REST API, status:", res.status)
+      return products
+    }
+
+    const data = await res.json()
+    if (!Array.isArray(data) || data.length === 0) {
+      return products
+    }
+
+    const filtered =
+      options?.onlyActive !== false
+        ? data.filter((p: any) => p.is_active !== false)
+        : data
+
+    return filtered.map(mapDbProductToProduct)
+  } catch (err) {
+    console.error("Error in getProductsFromDB:", err)
+    return products
+  }
+}
+
+/**
+ * Fetches a single product by slug from Supabase database.
+ */
+export async function getProductBySlugFromDB(slug: string): Promise<Product | null> {
+  try {
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
+    const supabaseKey =
+      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+
+    if (!supabaseUrl || !supabaseKey) {
+      return getProduct(slug) || null
+    }
+
+    const res = await fetch(
+      `${supabaseUrl}/rest/v1/products?slug=eq.${encodeURIComponent(slug)}&select=*,product_variants(*),product_images(*)`,
+      {
+        headers: {
+          apikey: supabaseKey,
+          Authorization: `Bearer ${supabaseKey}`,
+        },
+        next: { revalidate: 10 },
+      }
+    )
+
+    if (!res.ok) {
+      return getProduct(slug) || null
+    }
+
+    const data = await res.json()
+    if (!Array.isArray(data) || data.length === 0) {
+      return getProduct(slug) || null
+    }
+
+    return mapDbProductToProduct(data[0])
+  } catch (err) {
+    console.error(`Error in getProductBySlugFromDB('${slug}'):`, err)
+    return getProduct(slug) || null
+  }
+}
+
+/**
+ * Static catalog fallback for offline / build-time resilience.
+ */
 export const products: Product[] = [
   {
     id: "1",
@@ -177,4 +341,3 @@ export const products: Product[] = [
 ]
 
 export const getProduct = (slug: string) => products.find((product) => product.slug === slug)
-export const formatPrice = (price: number) => `${price} DH`

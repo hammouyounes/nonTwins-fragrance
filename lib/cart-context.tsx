@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from "react"
 import type { Product } from "./products"
 import { WHATSAPP_PHONE } from "./config"
 
-export type CartItem = { product: Product; size: "10 ML" | "20 ML"; quantity: number }
+export type CartItem = { product: Product; size: string; quantity: number }
 type CartContextValue = { items: CartItem[]; count: number; subtotal: number; add: (product: Product, size: CartItem["size"], quantity: number) => void; update: (slug: string, size: CartItem["size"], quantity: number) => void; remove: (slug: string, size: CartItem["size"]) => void; whatsapp: () => string }
 const CartContext = createContext<CartContextValue | null>(null)
 export function CartProvider({ children }: { children: React.ReactNode }) {
@@ -20,4 +20,4 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
  return <CartContext.Provider value={value}>{children}</CartContext.Provider>
 }
 export function useCart(){const context=useContext(CartContext);if(!context)throw new Error("useCart doit être utilisé dans CartProvider");return context}
-export function productWhatsApp(product:Product,size:"10 ML"|"20 ML",quantity:number,price:number){const message=`Bonjour nonTwins !\nJe souhaite commander :\n- Parfum : ${product.name}\n- Format : ${size}\n- Quantité : ${quantity}\n- Prix unitaire : ${price} DH\n- Total : ${price*quantity} DH\n\nMerci !`;return `https://wa.me/${WHATSAPP_PHONE}?text=${encodeURIComponent(message)}`}
+export function productWhatsApp(product:Product,size:string,quantity:number,price:number){const message=`Bonjour nonTwins !\nJe souhaite commander :\n- Parfum : ${product.name}\n- Format : ${size}\n- Quantité : ${quantity}\n- Prix unitaire : ${price} DH\n- Total : ${price*quantity} DH\n\nMerci !`;return `https://wa.me/${WHATSAPP_PHONE}?text=${encodeURIComponent(message)}`}

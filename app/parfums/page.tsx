@@ -1,10 +1,24 @@
-"use client"
-import { Suspense, useMemo, useState } from "react"
-import { useSearchParams } from "next/navigation"
-import { Search, SlidersHorizontal } from "lucide-react"
-import { products } from "@/lib/products"
-import { ProductCard } from "@/components/storefront"
+import { Suspense } from "react"
+import { getProductsFromDB } from "@/lib/products"
+import { CatalogClient } from "@/components/catalog-client"
 
-export default function PerfumesPage(){return <Suspense fallback={<main className="catalog-page"><p className="eyebrow">La collection nonTwins</p></main>}><CatalogContent/></Suspense>}
+export const dynamic = "force-dynamic"
 
-function CatalogContent(){const params=useSearchParams();const [query,setQuery]=useState("");const [brand,setBrand]=useState("Tous les créateurs");const [category,setCategory]=useState(params.get("categorie")??"Toutes les familles");const [availability,setAvailability]=useState("Tous les parfums");const [sort,setSort]=useState("featured");const brands=[...new Set(products.map(p=>p.brand))];const filtered=useMemo(()=>products.filter(p=>(`${p.name} ${p.brand}`.toLowerCase().includes(query.toLowerCase()))&&(brand==="Tous les créateurs"||p.brand===brand)&&(category==="Toutes les familles"||p.category===category)&&(availability==="Tous les parfums"||(availability==="Disponibles"?p.sizes.some(s=>s.available):p.sizes.every(s=>!s.available)))).sort((a,b)=>sort==="asc"?Math.min(...a.sizes.map(s=>s.price))-Math.min(...b.sizes.map(s=>s.price)):sort==="desc"?Math.min(...b.sizes.map(s=>s.price))-Math.min(...a.sizes.map(s=>s.price)):Number(Boolean(b.featured||b.bestseller))-Number(Boolean(a.featured||a.bestseller))),[query,brand,category,availability,sort]);return <main className="catalog-page"><div className="catalog-title"><span className="eyebrow">La collection nonTwins</span><h1>Nos <em>parfums.</em></h1><p>Des signatures iconiques, à découvrir à votre rythme.</p></div><div className="catalog-toolbar"><label className="search-field"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Rechercher un parfum ou une maison" aria-label="Rechercher un parfum ou une maison"/></label><div className="filter-label"><SlidersHorizontal size={15}/> Filtrer par</div><select value={brand} onChange={e=>setBrand(e.target.value)} aria-label="Filtrer par créateur"><option>Tous les créateurs</option>{brands.map(b=><option key={b}>{b}</option>)}</select><select value={category} onChange={e=>setCategory(e.target.value)} aria-label="Filtrer par famille"><option>Toutes les familles</option>{["Homme","Femme","Mixte"].map(c=><option key={c}>{c}</option>)}</select><select value={availability} onChange={e=>setAvailability(e.target.value)} aria-label="Filtrer par disponibilité"><option>Tous les parfums</option><option>Disponibles</option><option>Épuisés</option></select><select value={sort} onChange={e=>setSort(e.target.value)} aria-label="Trier les parfums"><option value="featured">Notre sélection</option><option value="asc">Prix croissant</option><option value="desc">Prix décroissant</option></select></div><div className="catalog-count"><span>{filtered.length} fragrance{filtered.length>1?"s":""}</span><span>Des formats de 10 et 20 ML</span></div>{filtered.length?<div className="product-grid">{filtered.map((p,i)=><ProductCard key={p.id} product={p} index={i}/>)}</div>:<div className="empty-results"><h2>Aucun parfum trouvé.</h2><p>Essayez un autre nom ou modifiez vos filtres.</p><button className="text-link" onClick={()=>{setQuery("");setBrand("Tous les créateurs");setCategory("Toutes les familles");setAvailability("Tous les parfums")}}>Effacer les filtres</button></div>}</main>}
+export default async function PerfumesPage() {
+  const products = await getProductsFromDB()
+
+  return (
+    <Suspense
+      fallback={
+        <main className="catalog-page">
+          <p className="eyebrow">La collection nonTwins</p>
+          <div className="py-20 text-center text-sm text-[#777672]">
+            Chargement de la collection...
+          </div>
+        </main>
+      }
+    >
+      <CatalogClient initialProducts={products} />
+    </Suspense>
+  )
+}

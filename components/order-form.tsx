@@ -4,7 +4,7 @@ import { ArrowUpRight, MessageCircle } from "lucide-react"
 import type { Product } from "@/lib/products"
 import { WHATSAPP_PHONE } from "@/lib/config"
 
-type OrderLine = { product: Product; size: "10 ML" | "20 ML"; quantity: number }
+type OrderLine = { product: Product; size: string; quantity: number }
 
 export function OrderForm({ items, buttonLabel, buttonClassName = "button button-whatsapp full-width" }: { items: OrderLine[]; buttonLabel: string; buttonClassName?: string }) {
   const formId = useId()
