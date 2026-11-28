@@ -1,4 +1,4 @@
-import { createBrowserClient } from "@supabase/ssr"
+import { createBrowserClient as createSupabaseBrowserClient } from "@supabase/ssr"
 
 /**
  * Creates a reusable Supabase client for Client Components (Browser).
@@ -16,5 +16,8 @@ export function createClient() {
     )
   }
 
-  return createBrowserClient(supabaseUrl, supabaseKey)
+  return createSupabaseBrowserClient(supabaseUrl, supabaseKey)
 }
+
+// Alias for explicit naming
+export const createBrowserClient = createClient

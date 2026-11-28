@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react"
 import Link from "next/link"
-import { usePathname } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import {
   LayoutDashboard,
   Package,
@@ -15,7 +15,9 @@ import {
   X,
   ArrowUpRight,
   ShieldCheck,
+  Loader2,
 } from "lucide-react"
+import { createBrowserClient } from "@/lib/supabase/client"
 
 interface NavItem {
   label: string
@@ -32,9 +34,16 @@ const navItems: NavItem[] = [
   { label: "Settings", href: "/admin/settings", icon: Settings },
 ]
 
-export function AdminShell({ children }: { children: React.ReactNode }) {
+interface AdminShellProps {
+  children: React.ReactNode
+  userEmail?: string | null
+}
+
+export function AdminShell({ children, userEmail }: AdminShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [loggingOut, setLoggingOut] = useState(false)
   const pathname = usePathname()
+  const router = useRouter()
 
   // Close mobile sidebar on route change
   useEffect(() => {
@@ -50,10 +59,34 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("keydown", handleKeyDown)
   }, [])
 
+  // If on login or unauthorized screen, isolate completely without sidebar or topbar
+  if (pathname === "/admin/login" || pathname === "/admin/unauthorized") {
+    return <>{children}</>
+  }
+
   const isActive = (href: string) => {
     if (href === "/admin") return pathname === "/admin"
     return pathname.startsWith(href)
   }
+
+  // Real Supabase Logout
+  const handleLogout = async () => {
+    try {
+      setLoggingOut(true)
+      const supabase = createBrowserClient()
+      await supabase.auth.signOut()
+      router.push("/admin/login")
+      router.refresh()
+    } catch (err) {
+      console.error("Erreur lors de la déconnexion Supabase:", err)
+    } finally {
+      setLoggingOut(false)
+    }
+  }
+
+  const initials = userEmail
+    ? userEmail.slice(0, 2).toUpperCase()
+    : "NT"
 
   return (
     <div className="min-h-screen bg-[#fcfbf9] text-[#171716] flex flex-col font-sans">
@@ -144,31 +177,36 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             <ArrowUpRight size={14} className="text-[#99948a]" />
           </Link>
 
-          {/* User / Logout */}
+          {/* User / Real Logout */}
           <div className="pt-2 border-t border-[#eae7e1] flex items-center justify-between">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-8 h-8 rounded-full bg-[#171716] text-[#dfcaa7] flex items-center justify-center text-xs font-serif font-medium shrink-0">
-                NT
+                {initials}
               </div>
               <div className="truncate">
                 <p className="text-xs font-medium text-[#171716] truncate">
-                  Admin
+                  {userEmail ? userEmail.split("@")[0] : "Admin"}
                 </p>
                 <p className="text-[10px] text-[#7a7872] truncate">
-                  admin@nontwins.ma
+                  {userEmail || "admin@nontwins.ma"}
                 </p>
               </div>
             </div>
 
-            {/* Logout placeholder */}
+            {/* Real Logout Button */}
             <button
               type="button"
-              className="p-1.5 text-[#7a7872] hover:text-[#b91c1c] hover:bg-[#fee2e2]/60 rounded transition-colors"
-              title="Déconnexion (Placeholder visuel)"
-              aria-label="Se déconnecter"
-              onClick={() => alert("Déconnexion : Placeholder d'interface pour l'Étape 1.")}
+              onClick={handleLogout}
+              disabled={loggingOut}
+              className="p-1.5 text-[#7a7872] hover:text-[#b91c1c] hover:bg-[#fee2e2]/60 rounded transition-colors disabled:opacity-50"
+              title="Se déconnecter de la session admin"
+              aria-label="Se déconnecter de la session admin"
             >
-              <LogOut size={16} />
+              {loggingOut ? (
+                <Loader2 size={16} className="animate-spin text-[#b91c1c]" />
+              ) : (
+                <LogOut size={16} />
+              )}
             </button>
           </div>
         </div>
@@ -201,7 +239,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           <div className="flex items-center gap-3">
             <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#f2f0eb] border border-[#e4e1d9] text-[10px] font-medium text-[#5f5d57]">
               <ShieldCheck size={13} className="text-[#059669]" />
-              <span>Supabase connecté</span>
+              <span>Admin authentifié</span>
             </div>
 
             <Link

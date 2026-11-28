@@ -1,4 +1,4 @@
-import { createServerClient } from "@supabase/ssr"
+import { createServerClient as createSupabaseServerClient } from "@supabase/ssr"
 import { cookies } from "next/headers"
 
 /**
@@ -19,7 +19,7 @@ export async function createClient() {
     )
   }
 
-  return createServerClient(supabaseUrl, supabaseKey, {
+  return createSupabaseServerClient(supabaseUrl, supabaseKey, {
     cookies: {
       getAll() {
         return cookieStore.getAll()
@@ -37,3 +37,6 @@ export async function createClient() {
     },
   })
 }
+
+// Alias for explicit naming
+export const createServerClient = createClient
