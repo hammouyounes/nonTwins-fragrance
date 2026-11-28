@@ -3,6 +3,8 @@ import { notFound } from "next/navigation"
 import { getProductBySlugFromDB, getProductsFromDB } from "@/lib/products"
 import { ProductDetail } from "@/components/product-detail"
 
+export const dynamic = "force-dynamic"
+export const revalidate = 0
 export const dynamicParams = true
 
 export async function generateStaticParams() {

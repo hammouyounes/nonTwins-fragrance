@@ -3,6 +3,7 @@ import { getProductsFromDB } from "@/lib/products"
 import { CatalogClient } from "@/components/catalog-client"
 
 export const dynamic = "force-dynamic"
+export const revalidate = 0
 
 export default async function PerfumesPage() {
   const products = await getProductsFromDB()

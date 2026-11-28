@@ -15,6 +15,10 @@ import {
   Layers,
   CheckCircle2,
   XCircle,
+  Pencil,
+  Trash2,
+  Loader2,
+  AlertTriangle,
 } from "lucide-react"
 import { createBrowserClient } from "@/lib/supabase/client"
 
@@ -62,7 +66,118 @@ export default function AdminProductsPage() {
   const [typeFilter, setTypeFilter] = useState<string>("all")
   const [statusFilter, setStatusFilter] = useState<string>("all")
 
+  // Delete modal state
+  const [productToDelete, setProductToDelete] = useState<ProductRecord | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+
+  // Status toggle loading state
+  const [togglingId, setTogglingId] = useState<string | null>(null)
+  const [togglingAvailabilityId, setTogglingAvailabilityId] = useState<string | null>(null)
+
   const supabase = createBrowserClient()
+
+  // Toggle product availability (En stock vs Rupture)
+  const handleToggleAvailability = async (product: ProductRecord) => {
+    setTogglingAvailabilityId(product.id)
+    const currentlyAvailable = (product.product_variants || []).some((v) => v.is_available)
+    const newAvailability = !currentlyAvailable
+
+    // Optimistic UI update
+    setProducts((prev) =>
+      prev.map((p) => {
+        if (p.id !== product.id) return p
+        return {
+          ...p,
+          product_variants: (p.product_variants || []).map((v) => ({
+            ...v,
+            is_available: newAvailability,
+          })),
+        }
+      })
+    )
+
+    try {
+      const { error: updateError } = await supabase
+        .from("product_variants")
+        .update({
+          is_available: newAvailability,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("product_id", product.id)
+
+      if (updateError) throw updateError
+    } catch (err: any) {
+      // Revert on failure
+      setProducts((prev) =>
+        prev.map((p) => (p.id === product.id ? product : p))
+      )
+      alert("Erreur lors de la modification de la disponibilité : " + (err?.message || "Erreur"))
+    } finally {
+      setTogglingAvailabilityId(null)
+    }
+  }
+
+  // Quick toggle active status
+  const handleToggleStatus = async (product: ProductRecord) => {
+    setTogglingId(product.id)
+    const newStatus = !product.is_active
+
+    // Optimistic UI update
+    setProducts((prev) =>
+      prev.map((p) => (p.id === product.id ? { ...p, is_active: newStatus } : p))
+    )
+
+    try {
+      const { error: updateError } = await supabase
+        .from("products")
+        .update({ is_active: newStatus, updated_at: new Date().toISOString() })
+        .eq("id", product.id)
+
+      if (updateError) throw updateError
+    } catch (err: any) {
+      // Revert on failure
+      setProducts((prev) =>
+        prev.map((p) => (p.id === product.id ? { ...p, is_active: product.is_active } : p))
+      )
+      alert("Erreur lors de la mise à jour du statut : " + (err?.message || "Erreur"))
+    } finally {
+      setTogglingId(null)
+    }
+  }
+
+  // Delete product and sub-records
+  const handleDeleteProduct = async () => {
+    if (!productToDelete) return
+    setDeleting(true)
+    setDeleteError(null)
+
+    try {
+      // 1. Delete associated images
+      await supabase.from("product_images").delete().eq("product_id", productToDelete.id)
+
+      // 2. Delete associated variants
+      await supabase.from("product_variants").delete().eq("product_id", productToDelete.id)
+
+      // 3. Delete product record
+      const { error: delError } = await supabase
+        .from("products")
+        .delete()
+        .eq("id", productToDelete.id)
+
+      if (delError) {
+        throw new Error(delError.message)
+      }
+
+      // Remove from local state
+      setProducts((prev) => prev.filter((p) => p.id !== productToDelete.id))
+      setProductToDelete(null)
+    } catch (err: any) {
+      setDeleteError(err?.message || "Une erreur est survenue lors de la suppression.")
+    } finally {
+      setDeleting(false)
+    }
+  }
 
   const fetchProducts = useCallback(async (isManualRefresh = false) => {
     if (isManualRefresh) setRefreshing(true)
@@ -126,11 +241,14 @@ export default function AdminProductsPage() {
       const matchesType =
         typeFilter === "all" || p.product_type === typeFilter
 
-      // Status filter
+      // Status & Availability filter
+      const hasAvailableVariant = (p.product_variants || []).some((v) => v.is_available)
       const matchesStatus =
         statusFilter === "all" ||
         (statusFilter === "active" && p.is_active) ||
         (statusFilter === "inactive" && !p.is_active) ||
+        (statusFilter === "available" && hasAvailableVariant) ||
+        (statusFilter === "out_of_stock" && !hasAvailableVariant) ||
         (statusFilter === "featured" && p.is_featured)
 
       return matchesSearch && matchesType && matchesStatus
@@ -220,8 +338,10 @@ export default function AdminProductsPage() {
             aria-label="Filtrer par statut"
           >
             <option value="all">Tous les statuts</option>
-            <option value="active">Actifs en boutique</option>
-            <option value="inactive">Inactifs / Masqués</option>
+            <option value="available">Disponibles (En stock)</option>
+            <option value="out_of_stock">Rupture de stock</option>
+            <option value="active">Publiés en boutique</option>
+            <option value="inactive">Masqués / Hors-ligne</option>
             <option value="featured">Mis en avant (★)</option>
           </select>
         </div>
@@ -313,16 +433,19 @@ export default function AdminProductsPage() {
                     Type & Catégorie
                   </th>
                   <th scope="col" className="py-3.5 px-4">
-                    Variantes & Prix
+                    Formats & Prix
+                  </th>
+                  <th scope="col" className="py-3.5 px-4 text-center">
+                    Disponibilité
+                  </th>
+                  <th scope="col" className="py-3.5 px-4 text-center">
+                    Vitrine
                   </th>
                   <th scope="col" className="py-3.5 px-4">
-                    Statut
-                  </th>
-                  <th scope="col" className="py-3.5 px-4">
-                    Date de création
+                    Date
                   </th>
                   <th scope="col" className="py-3.5 px-4 text-right">
-                    Vitrine
+                    Actions
                   </th>
                 </tr>
               </thead>
@@ -337,6 +460,11 @@ export default function AdminProductsPage() {
                   const sortedVariants = [
                     ...(product.product_variants || []),
                   ].sort((a, b) => a.size_ml - b.size_ml)
+
+                  // Availability check across variants
+                  const isAvailable = sortedVariants.some((v) => v.is_available)
+                  const isTogglingAvailability = togglingAvailabilityId === product.id
+                  const isToggling = togglingId === product.id
 
                   // Formatted date
                   const dateStr = new Date(product.created_at).toLocaleDateString(
@@ -451,27 +579,94 @@ export default function AdminProductsPage() {
                         )}
                       </td>
 
-                      {/* Active Status */}
-                      <td className="py-3.5 px-4">
-                        <span
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-medium ${
+                      {/* Availability (In Stock Toggle) */}
+                      <td className="py-3.5 px-4 text-center">
+                        {sortedVariants.length > 0 ? (
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={isAvailable}
+                            disabled={isTogglingAvailability}
+                            onClick={() => handleToggleAvailability(product)}
+                            title={
+                              isAvailable
+                                ? "En stock — Cliquez pour marquer en rupture"
+                                : "En rupture — Cliquez pour marquer disponible en stock"
+                            }
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-medium transition-all cursor-pointer ${
+                              isAvailable
+                                ? "bg-[#ecfdf5] text-[#065f46] border border-[#a7f3d0] hover:bg-[#d1fae5]"
+                                : "bg-[#fef2f2] text-[#991b1b] border border-[#fecaca] hover:bg-[#fee2e2]"
+                            } ${
+                              isTogglingAvailability ? "opacity-50 pointer-events-none" : ""
+                            }`}
+                          >
+                            <span
+                              className={`relative inline-flex h-3.5 w-6 shrink-0 items-center rounded-full transition-colors duration-200 ease-in-out ${
+                                isAvailable ? "bg-[#059669]" : "bg-[#d1d5db]"
+                              }`}
+                            >
+                              <span
+                                className={`inline-block h-2.5 w-2.5 transform rounded-full bg-white shadow-xs transition duration-200 ease-in-out ${
+                                  isAvailable ? "translate-x-3" : "translate-x-0.5"
+                                }`}
+                              />
+                            </span>
+                            <span>
+                              {isTogglingAvailability ? (
+                                <Loader2 size={10} className="animate-spin inline" />
+                              ) : isAvailable ? (
+                                "En stock"
+                              ) : (
+                                "Rupture"
+                              )}
+                            </span>
+                          </button>
+                        ) : (
+                          <span className="text-[11px] text-[#99948a] italic">—</span>
+                        )}
+                      </td>
+
+                      {/* Vitrine / Statut (Clickable Toggle) */}
+                      <td className="py-3.5 px-4 text-center">
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={product.is_active}
+                          onClick={() => handleToggleStatus(product)}
+                          disabled={isToggling}
+                          title={
                             product.is_active
-                              ? "bg-[#ecfdf5] text-[#065f46] border border-[#a7f3d0]"
-                              : "bg-[#f3f4f6] text-[#6b7280] border border-[#e5e7eb]"
-                          }`}
+                              ? "Publié sur la boutique — Cliquez pour masquer"
+                              : "Masqué — Cliquez pour publier sur la boutique"
+                          }
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-medium transition-all cursor-pointer ${
+                            product.is_active
+                              ? "bg-[#faf8f5] text-[#171716] border border-[#dfddd7] hover:bg-[#f2efe9]"
+                              : "bg-[#f3f4f6] text-[#6b7280] border border-[#e5e7eb] hover:bg-[#e5e7eb]"
+                          } ${isToggling ? "opacity-50 pointer-events-none" : ""}`}
                         >
-                          {product.is_active ? (
-                            <>
-                              <CheckCircle2 size={11} className="text-[#059669]" />
-                              <span>Actif</span>
-                            </>
-                          ) : (
-                            <>
-                              <XCircle size={11} className="text-[#9ca3af]" />
-                              <span>Inactif</span>
-                            </>
-                          )}
-                        </span>
+                          <span
+                            className={`relative inline-flex h-3.5 w-6 shrink-0 items-center rounded-full transition-colors duration-200 ease-in-out ${
+                              product.is_active ? "bg-[#171716]" : "bg-[#d1d5db]"
+                            }`}
+                          >
+                            <span
+                              className={`inline-block h-2.5 w-2.5 transform rounded-full bg-white shadow-xs transition duration-200 ease-in-out ${
+                                product.is_active ? "translate-x-3" : "translate-x-0.5"
+                              }`}
+                            />
+                          </span>
+                          <span>
+                            {isToggling ? (
+                              <Loader2 size={10} className="animate-spin inline" />
+                            ) : product.is_active ? (
+                              "Publié"
+                            ) : (
+                              "Masqué"
+                            )}
+                          </span>
+                        </button>
                       </td>
 
                       {/* Date */}
@@ -479,18 +674,42 @@ export default function AdminProductsPage() {
                         {dateStr}
                       </td>
 
-                      {/* Storefront Link */}
+                      {/* Actions */}
                       <td className="py-3.5 px-4 text-right">
-                        <Link
-                          href={`/parfums/${product.slug}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 text-[#8c8982] hover:text-[#171716] transition-colors p-1"
-                          title="Voir la page produit sur la boutique"
-                          aria-label={`Voir ${product.name} sur la boutique`}
-                        >
-                          <ExternalLink size={14} />
-                        </Link>
+                        <div className="flex items-center justify-end gap-1.5">
+                          {/* View on Store */}
+                          <Link
+                            href={`/parfums/${product.slug}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="p-1.5 rounded-md text-[#8c8982] hover:text-[#171716] hover:bg-[#eae8e3] transition-colors"
+                            title="Voir la page produit sur la boutique"
+                            aria-label={`Voir ${product.name} sur la boutique`}
+                          >
+                            <ExternalLink size={14} />
+                          </Link>
+
+                          {/* Edit Product */}
+                          <Link
+                            href={`/admin/products/${product.id}/edit`}
+                            className="p-1.5 rounded-md text-[#8c8982] hover:text-[#a78e6e] hover:bg-[#faf6ee] transition-colors"
+                            title="Modifier ce parfum"
+                            aria-label={`Modifier ${product.name}`}
+                          >
+                            <Pencil size={14} />
+                          </Link>
+
+                          {/* Delete Product */}
+                          <button
+                            type="button"
+                            onClick={() => setProductToDelete(product)}
+                            className="p-1.5 rounded-md text-[#8c8982] hover:text-[#b91c1c] hover:bg-[#fee2e2]/60 transition-colors"
+                            title="Supprimer ce parfum"
+                            aria-label={`Supprimer ${product.name}`}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   )
@@ -516,6 +735,72 @@ export default function AdminProductsPage() {
           </div>
         )}
       </div>
+
+      {/* DELETE CONFIRMATION MODAL */}
+      {productToDelete && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-[#eae7e1] shadow-2xl max-w-md w-full p-6 space-y-5 animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-start gap-3.5">
+              <div className="w-10 h-10 rounded-full bg-[#fee2e2] text-[#b91c1c] flex items-center justify-center shrink-0">
+                <AlertTriangle size={20} />
+              </div>
+              <div className="space-y-1">
+                <h3 className="font-serif text-lg font-medium text-[#171716]">
+                  Supprimer ce parfum ?
+                </h3>
+                <p className="text-xs text-[#706e68] leading-relaxed">
+                  Cette action est irréversible. Le parfum{" "}
+                  <strong className="text-[#171716]">
+                    « {productToDelete.name} »
+                  </strong>{" "}
+                  ({productToDelete.brand}) ainsi que toutes ses variantes et
+                  photos associées seront définitivement supprimés.
+                </p>
+              </div>
+            </div>
+
+            {/* Error in modal if any */}
+            {deleteError && (
+              <div className="p-3 bg-[#fee2e2]/70 border border-[#fecaca] rounded-lg text-xs text-[#b91c1c] flex items-center gap-2">
+                <AlertCircle size={14} className="shrink-0" />
+                <span>{deleteError}</span>
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[#f2f0eb]">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => {
+                  setProductToDelete(null)
+                  setDeleteError(null)
+                }}
+                className="px-4 py-2 text-xs font-medium text-[#55534e] hover:text-[#171716] border border-[#dfddd7] rounded-lg hover:bg-[#faf9f7] transition-colors disabled:opacity-50"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={handleDeleteProduct}
+                className="px-4 py-2 rounded-lg bg-[#b91c1c] hover:bg-[#991b1b] text-white text-xs font-medium flex items-center gap-1.5 transition-colors shadow-xs disabled:opacity-50"
+              >
+                {deleting ? (
+                  <>
+                    <Loader2 size={13} className="animate-spin" />
+                    <span>Suppression...</span>
+                  </>
+                ) : (
+                  <>
+                    <Trash2 size={13} />
+                    <span>Confirmer la suppression</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

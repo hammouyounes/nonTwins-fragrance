@@ -2,14 +2,18 @@
 import Image from "next/image"
 import Link from "next/link"
 import { useState } from "react"
-import { ArrowLeft, Check, Minus, Plus, ShoppingBag } from "lucide-react"
+import { ArrowLeft, Check, Minus, Plus, ShoppingBag, AlertCircle } from "lucide-react"
 import type { Product } from "@/lib/products"
 import { formatPrice } from "@/lib/products"
 import { useCart } from "@/lib/cart-context"
 import { OrderForm } from "@/components/order-form"
 
 export function ProductDetail({ product }: { product: Product }) {
-  const [size, setSize] = useState<string>(product.sizes[0]?.size || "10 ML")
+  const isAnyAvailable = product.sizes.some((s) => s.available)
+  const firstAvailable = product.sizes.find((s) => s.available)
+  const [size, setSize] = useState<string>(
+    firstAvailable?.size || product.sizes[0]?.size || "10 ML"
+  )
   const [quantity, setQuantity] = useState(1)
   const [added, setAdded] = useState(false)
   const { add } = useCart()
@@ -28,21 +32,36 @@ export function ProductDetail({ product }: { product: Product }) {
         <ArrowLeft size={15} /> Retour aux parfums
       </Link>
       <div className="detail-grid">
-        <div className="detail-photo">
+        <div className="detail-photo relative">
           <Image
             src={product.image}
             alt={`Flacon décant ${product.name}`}
             fill
             priority
             sizes="(max-width: 760px) 100vw, 50vw"
+            className={!isAnyAvailable ? "opacity-85 grayscale-[20%]" : ""}
           />
           <span className="photo-caption">
             LA COLLECTION NONTWINS · {product.category.toUpperCase()}
           </span>
+          {!isAnyAvailable && (
+            <span className="absolute top-4 left-4 px-3 py-1.5 rounded-full bg-[#fef2f2]/95 border border-[#fecaca] text-[#991b1b] text-xs font-semibold tracking-wide shadow-xs">
+              Rupture de stock
+            </span>
+          )}
         </div>
         <div className="detail-info">
           <span className="eyebrow">{product.brand}</span>
           <h1>{product.name}</h1>
+
+          {/* Out of stock banner if entire perfume is unavailable */}
+          {!isAnyAvailable && (
+            <div className="p-3.5 rounded-lg bg-[#fef2f2] border border-[#fecaca] text-[#991b1b] text-xs flex items-center gap-2 mb-2 font-medium">
+              <AlertCircle size={15} className="shrink-0 text-[#dc2626]" />
+              <span>Ce parfum est actuellement en rupture de stock.</span>
+            </div>
+          )}
+
           <p className="detail-description">{product.description}</p>
           <div className="detail-rating">
             <span>✳</span> Une fragrance sélectionnée avec soin
@@ -77,13 +96,14 @@ export function ProductDetail({ product }: { product: Product }) {
             <span className="availability-dot" />
             {option.available
               ? "En stock — prêt à être préparé"
-              : "Indisponible dans ce format"}
+              : "Rupture de stock — indisponible dans ce format"}
           </div>
           <div className="purchase-row">
             <div className="quantity-control" aria-label="Quantité">
               <button
                 onClick={() => setQuantity(Math.max(1, quantity - 1))}
                 aria-label="Réduire la quantité"
+                disabled={!option.available}
               >
                 <Minus size={15} />
               </button>
@@ -91,6 +111,7 @@ export function ProductDetail({ product }: { product: Product }) {
               <button
                 onClick={() => setQuantity(quantity + 1)}
                 aria-label="Augmenter la quantité"
+                disabled={!option.available}
               >
                 <Plus size={15} />
               </button>
@@ -106,14 +127,14 @@ export function ProductDetail({ product }: { product: Product }) {
             />
           ) : (
             <button
-              className="button button-whatsapp full-width button-disabled"
+              className="button button-whatsapp full-width button-disabled opacity-60 cursor-not-allowed"
               disabled
             >
-              Indisponible dans ce format
+              Rupture de stock
             </button>
           )}
           <button
-            className="button button-outline full-width"
+            className="button button-outline full-width disabled:opacity-50 disabled:cursor-not-allowed"
             disabled={!option.available}
             onClick={() => {
               add(product, size, quantity)
@@ -127,7 +148,7 @@ export function ProductDetail({ product }: { product: Product }) {
               </>
             ) : (
               <>
-                <ShoppingBag size={16} /> Ajouter au panier
+                <ShoppingBag size={16} /> {option.available ? "Ajouter au panier" : "Produit indisponible"}
               </>
             )}
           </button>

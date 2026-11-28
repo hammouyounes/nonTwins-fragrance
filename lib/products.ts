@@ -29,20 +29,32 @@ export const formatPrice = (price: number) => `${price} DH`
  */
 export function mapDbProductToProduct(row: any): Product {
   // Sort variants by size_ml ascending
-  const sortedVariants = Array.isArray(row.product_variants)
-    ? [...row.product_variants].sort((a: any, b: any) => (a.size_ml || 0) - (b.size_ml || 0))
+  const rawVariants = Array.isArray(row.product_variants)
+    ? row.product_variants
     : []
+
+  const sortedVariants = [...rawVariants].sort(
+    (a: any, b: any) => (a.size_ml || 0) - (b.size_ml || 0)
+  )
 
   const sizes: SizeOption[] = sortedVariants.map((v: any) => ({
     size: `${v.size_ml} ML`,
     price: Number(v.price) || 0,
-    available: Boolean(v.is_available && (v.stock_quantity === undefined || v.stock_quantity > 0)),
+    available: Boolean(
+      v.is_available === true &&
+        (v.stock_quantity === undefined || v.stock_quantity > 0)
+    ),
   }))
 
-  const fallbackSizes: SizeOption[] = [
-    { size: "10 ML", price: 80, available: true },
-    { size: "20 ML", price: 150, available: true },
-  ]
+  // If Supabase RLS filtered out variants (because is_available = false) or no variants exist,
+  // find static size definitions for pricing but explicitly set available: false
+  const staticMatch = products.find((p) => p.slug === row.slug)
+  const fallbackOutOfStockSizes: SizeOption[] = staticMatch
+    ? staticMatch.sizes.map((s) => ({ ...s, available: false }))
+    : [
+        { size: "10 ML", price: 80, available: false },
+        { size: "20 ML", price: 150, available: false },
+      ]
 
   // Find primary image or first available image
   const primaryImg =
@@ -52,9 +64,15 @@ export function mapDbProductToProduct(row: any): Product {
 
   // Standardize category
   let categoryName = row.category || "Mixte"
-  if (row.gender === "men" && (!row.category || row.category.toLowerCase().includes("men"))) {
+  if (
+    row.gender === "men" &&
+    (!row.category || row.category.toLowerCase().includes("men"))
+  ) {
     categoryName = "Homme"
-  } else if (row.gender === "women" && (!row.category || row.category.toLowerCase().includes("women"))) {
+  } else if (
+    row.gender === "women" &&
+    (!row.category || row.category.toLowerCase().includes("women"))
+  ) {
     categoryName = "Femme"
   }
 
@@ -76,7 +94,7 @@ export function mapDbProductToProduct(row: any): Product {
     description: row.description || "",
     image: primaryImg,
     notes,
-    sizes: sizes.length > 0 ? sizes : fallbackSizes,
+    sizes: sizes.length > 0 ? sizes : fallbackOutOfStockSizes,
     featured: Boolean(row.is_featured),
     bestseller: Boolean(row.is_featured),
     isActive: Boolean(row.is_active),
@@ -89,7 +107,9 @@ export function mapDbProductToProduct(row: any): Product {
  * Fetches products from Supabase database.
  * Falls back to static seed products if database is unreachable or empty.
  */
-export async function getProductsFromDB(options?: { onlyActive?: boolean }): Promise<Product[]> {
+export async function getProductsFromDB(options?: {
+  onlyActive?: boolean
+}): Promise<Product[]> {
   try {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
     const supabaseKey =
@@ -97,7 +117,9 @@ export async function getProductsFromDB(options?: { onlyActive?: boolean }): Pro
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
 
     if (!supabaseUrl || !supabaseKey) {
-      return products
+      return products.filter(
+        (p) => options?.onlyActive === false || p.isActive !== false
+      )
     }
 
     const res = await fetch(
@@ -107,36 +129,50 @@ export async function getProductsFromDB(options?: { onlyActive?: boolean }): Pro
           apikey: supabaseKey,
           Authorization: `Bearer ${supabaseKey}`,
         },
-        next: { revalidate: 10 },
+        cache: "no-store",
       }
     )
 
     if (!res.ok) {
-      console.warn("Could not fetch products from Supabase REST API, status:", res.status)
-      return products
+      console.warn(
+        "Could not fetch products from Supabase REST API, status:",
+        res.status
+      )
+      return products.filter(
+        (p) => options?.onlyActive === false || p.isActive !== false
+      )
     }
 
     const data = await res.json()
     if (!Array.isArray(data) || data.length === 0) {
-      return products
+      return products.filter(
+        (p) => options?.onlyActive === false || p.isActive !== false
+      )
     }
 
+    // STRICT: Only active products (is_active === true) are shown on the storefront
     const filtered =
       options?.onlyActive !== false
-        ? data.filter((p: any) => p.is_active !== false)
+        ? data.filter((p: any) => p.is_active === true)
         : data
 
     return filtered.map(mapDbProductToProduct)
   } catch (err) {
     console.error("Error in getProductsFromDB:", err)
-    return products
+    return products.filter(
+      (p) => options?.onlyActive === false || p.isActive !== false
+    )
   }
 }
 
 /**
  * Fetches a single product by slug from Supabase database.
+ * If the product is not active (is_active === false), returns null so it is not shown on the storefront.
  */
-export async function getProductBySlugFromDB(slug: string): Promise<Product | null> {
+export async function getProductBySlugFromDB(
+  slug: string,
+  options?: { onlyActive?: boolean }
+): Promise<Product | null> {
   try {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
     const supabaseKey =
@@ -144,7 +180,10 @@ export async function getProductBySlugFromDB(slug: string): Promise<Product | nu
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
 
     if (!supabaseUrl || !supabaseKey) {
-      return getProduct(slug) || null
+      const p = getProduct(slug)
+      if (!p) return null
+      if (options?.onlyActive !== false && p.isActive === false) return null
+      return p
     }
 
     const res = await fetch(
@@ -154,23 +193,39 @@ export async function getProductBySlugFromDB(slug: string): Promise<Product | nu
           apikey: supabaseKey,
           Authorization: `Bearer ${supabaseKey}`,
         },
-        next: { revalidate: 10 },
+        cache: "no-store",
       }
     )
 
     if (!res.ok) {
-      return getProduct(slug) || null
+      const p = getProduct(slug)
+      if (!p) return null
+      if (options?.onlyActive !== false && p.isActive === false) return null
+      return p
     }
 
     const data = await res.json()
     if (!Array.isArray(data) || data.length === 0) {
-      return getProduct(slug) || null
+      const p = getProduct(slug)
+      if (!p) return null
+      if (options?.onlyActive !== false && p.isActive === false) return null
+      return p
     }
 
-    return mapDbProductToProduct(data[0])
+    const row = data[0]
+
+    // If product is not active, do NOT show it on the storefront!
+    if (options?.onlyActive !== false && row.is_active === false) {
+      return null
+    }
+
+    return mapDbProductToProduct(row)
   } catch (err) {
     console.error(`Error in getProductBySlugFromDB('${slug}'):`, err)
-    return getProduct(slug) || null
+    const p = getProduct(slug)
+    if (!p) return null
+    if (options?.onlyActive !== false && p.isActive === false) return null
+    return p
   }
 }
 

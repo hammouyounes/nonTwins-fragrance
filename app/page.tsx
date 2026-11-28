@@ -6,6 +6,7 @@ import { ProductCard, SectionHeading } from "@/components/storefront"
 import { HeroCarousel } from "@/components/hero-carousel"
 
 export const dynamic = "force-dynamic"
+export const revalidate = 0
 
 export default async function HomePage() {
   const allProducts = await getProductsFromDB()
