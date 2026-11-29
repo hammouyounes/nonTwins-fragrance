@@ -749,32 +749,32 @@ export default function AdminProductsPage() {
                             href={`/parfums/${product.slug}`}
                             target="_blank"
                             rel="noreferrer"
-                            className="p-1.5 rounded-md text-[#8c8982] hover:text-[#171716] hover:bg-[#eae8e3] transition-colors"
+                            className="p-2 rounded-lg text-[#8c8982] hover:text-[#171716] hover:bg-[#eae8e3] transition-colors cursor-pointer inline-flex items-center justify-center"
                             title="Voir la page produit sur la boutique"
                             aria-label={`Voir ${product.name} sur la boutique`}
                           >
-                            <ExternalLink size={14} />
+                            <ExternalLink size={18} />
                           </Link>
 
                           {/* Edit Product */}
                           <Link
                             href={`/admin/products/${product.id}/edit`}
-                            className="p-1.5 rounded-md text-[#8c8982] hover:text-[#a78e6e] hover:bg-[#faf6ee] transition-colors"
+                            className="p-2 rounded-lg text-[#8c8982] hover:text-[#a78e6e] hover:bg-[#faf6ee] transition-colors cursor-pointer inline-flex items-center justify-center"
                             title="Modifier ce parfum"
                             aria-label={`Modifier ${product.name}`}
                           >
-                            <Pencil size={14} />
+                            <Pencil size={18} />
                           </Link>
 
                           {/* Delete Product */}
                           <button
                             type="button"
                             onClick={() => setProductToDelete(product)}
-                            className="p-1.5 rounded-md text-[#8c8982] hover:text-[#b91c1c] hover:bg-[#fee2e2]/60 transition-colors"
+                            className="p-2 rounded-lg text-[#8c8982] hover:text-[#b91c1c] hover:bg-[#fee2e2]/60 transition-colors cursor-pointer inline-flex items-center justify-center"
                             title="Supprimer ce parfum"
                             aria-label={`Supprimer ${product.name}`}
                           >
-                            <Trash2 size={14} />
+                            <Trash2 size={18} />
                           </button>
                         </div>
                       </td>
@@ -842,7 +842,7 @@ export default function AdminProductsPage() {
                   setProductToDelete(null)
                   setDeleteError(null)
                 }}
-                className="px-4 py-2 text-xs font-medium text-[#55534e] hover:text-[#171716] border border-[#dfddd7] rounded-lg hover:bg-[#faf9f7] transition-colors disabled:opacity-50"
+                className="px-4 py-2 text-xs font-medium text-[#55534e] hover:text-[#171716] border border-[#dfddd7] rounded-lg hover:bg-[#faf9f7] transition-colors disabled:opacity-50 cursor-pointer"
               >
                 Annuler
               </button>
@@ -850,7 +850,7 @@ export default function AdminProductsPage() {
                 type="button"
                 disabled={deleting}
                 onClick={handleDeleteProduct}
-                className="px-4 py-2 rounded-lg bg-[#b91c1c] hover:bg-[#991b1b] text-white text-xs font-medium flex items-center gap-1.5 transition-colors shadow-xs disabled:opacity-50"
+                className="px-4 py-2 rounded-lg bg-[#b91c1c] hover:bg-[#991b1b] text-white text-xs font-medium flex items-center gap-1.5 transition-colors shadow-xs disabled:opacity-50 cursor-pointer"
               >
                 {deleting ? (
                   <>
@@ -955,7 +955,7 @@ export default function AdminProductsPage() {
                 type="button"
                 disabled={confirmingToggle}
                 onClick={() => setToggleConfirm(null)}
-                className="px-4 py-2 text-xs font-medium text-[#55534e] hover:text-[#171716] border border-[#dfddd7] rounded-lg hover:bg-[#faf9f7] transition-colors disabled:opacity-50"
+                className="px-4 py-2 text-xs font-medium text-[#55534e] hover:text-[#171716] border border-[#dfddd7] rounded-lg hover:bg-[#faf9f7] transition-colors disabled:opacity-50 cursor-pointer"
               >
                 Non, annuler
               </button>
@@ -964,7 +964,7 @@ export default function AdminProductsPage() {
                 type="button"
                 disabled={confirmingToggle}
                 onClick={executeToggleConfirm}
-                className={`px-4 py-2 rounded-lg text-white text-xs font-medium flex items-center gap-1.5 transition-colors shadow-xs disabled:opacity-50 ${
+                className={`px-4 py-2 rounded-lg text-white text-xs font-medium flex items-center gap-1.5 transition-colors shadow-xs disabled:opacity-50 cursor-pointer ${
                   toggleConfirm.type === "availability" && !toggleConfirm.nextValue
                     ? "bg-[#b91c1c] hover:bg-[#991b1b]"
                     : "bg-[#171716] hover:bg-[#2b2a27]"

@@ -809,10 +809,10 @@ export default function AddProductPage() {
                   type="button"
                   onClick={() => removeVariant(index)}
                   disabled={variants.length <= 1}
-                  className="self-end md:self-center p-2 text-[#99948a] hover:text-[#b91c1c] hover:bg-[#fee2e2]/60 rounded transition-colors disabled:opacity-30 disabled:pointer-events-none"
+                  className="self-end md:self-center p-2 text-[#99948a] hover:text-[#b91c1c] hover:bg-[#fee2e2]/60 rounded transition-colors disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
                   title="Supprimer cette variante"
                 >
-                  <Trash2 size={16} />
+                  <Trash2 size={18} />
                 </button>
               </div>
             ))}
@@ -993,10 +993,10 @@ export default function AddProductPage() {
                 <button
                   type="button"
                   onClick={() => removeImage(index)}
-                  className="p-2 text-[#99948a] hover:text-[#b91c1c] hover:bg-[#fee2e2]/60 rounded transition-colors self-end md:self-center"
+                  className="p-2 text-[#99948a] hover:text-[#b91c1c] hover:bg-[#fee2e2]/60 rounded transition-colors self-end md:self-center cursor-pointer"
                   title="Supprimer cette image"
                 >
-                  <Trash2 size={16} />
+                  <Trash2 size={18} />
                 </button>
               </div>
             ))}
