@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import { AdminToaster } from "@/components/admin/admin-toaster"
 
 export const metadata: Metadata = {
   title: {
@@ -14,5 +15,10 @@ export default function AdminRootLayout({
 }: {
   children: React.ReactNode
 }) {
-  return <>{children}</>
+  return (
+    <>
+      {children}
+      <AdminToaster />
+    </>
+  )
 }

@@ -5,6 +5,7 @@ import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Eye, EyeOff, Lock, Mail, ArrowRight, ArrowLeft, AlertCircle, Loader2 } from "lucide-react"
 import { createBrowserClient } from "@/lib/supabase/client"
+import { toast } from "sonner"
 
 export default function AdminLoginPage() {
   return (
@@ -49,17 +50,19 @@ function AdminLoginForm() {
         })
 
       if (signInError) {
-        setError(
-          signInError.message === "Invalid login credentials"
-            ? "Identifiants invalides. Veuillez vérifier votre adresse e-mail et votre mot de passe."
-            : signInError.message
-        )
+        const msg = signInError.message === "Invalid login credentials"
+          ? "Identifiants invalides. Veuillez vérifier votre adresse e-mail et votre mot de passe."
+          : signInError.message
+        setError(msg)
+        toast.error(msg)
         setLoading(false)
         return
       }
 
       if (!data.user) {
-        setError("Impossible de récupérer la session utilisateur.")
+        const msg = "Impossible de récupérer la session utilisateur."
+        setError(msg)
+        toast.error(msg)
         setLoading(false)
         return
       }
@@ -95,18 +98,21 @@ function AdminLoginForm() {
       // If user is not an admin, sign out and reject access
       if (!isAdmin) {
         await supabase.auth.signOut()
-        setError(
-          "Accès refusé : Ce compte ne possède pas les privilèges administrateur nécessaires."
-        )
+        const msg = "Accès refusé : Ce compte ne possède pas les privilèges administrateur nécessaires."
+        setError(msg)
+        toast.error(msg)
         setLoading(false)
         return
       }
 
       // 3. Admin verified successfully -> redirect to dashboard
+      toast.success("Connexion réussie. Bienvenue sur le tableau de bord !")
       router.push(redirectTo)
       router.refresh()
     } catch (err: any) {
-      setError(err?.message || "Une erreur inattendue est survenue.")
+      const msg = err?.message || "Une erreur inattendue est survenue."
+      setError(msg)
+      toast.error(msg)
       setLoading(false)
     }
   }

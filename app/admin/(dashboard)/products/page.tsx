@@ -22,6 +22,7 @@ import {
   Check,
 } from "lucide-react"
 import { createBrowserClient } from "@/lib/supabase/client"
+import { toast } from "sonner"
 
 export interface ProductVariant {
   id: string
@@ -135,12 +136,18 @@ export default function AdminProductsPage() {
         .eq("product_id", product.id)
 
       if (updateError) throw updateError
+
+      if (newAvailability) {
+        toast.success(`« ${product.name} » est maintenant disponible en stock`)
+      } else {
+        toast.info(`« ${product.name} » a été marqué en rupture de stock`)
+      }
     } catch (err: any) {
       // Revert on failure
       setProducts((prev) =>
         prev.map((p) => (p.id === product.id ? product : p))
       )
-      alert("Erreur lors de la modification de la disponibilité : " + (err?.message || "Erreur"))
+      toast.error("Erreur lors de la modification de la disponibilité : " + (err?.message || "Erreur"))
     } finally {
       setTogglingAvailabilityId(null)
     }
@@ -162,12 +169,18 @@ export default function AdminProductsPage() {
         .eq("id", product.id)
 
       if (updateError) throw updateError
+
+      if (newStatus) {
+        toast.success(`« ${product.name} » est désormais visible sur la vitrine`)
+      } else {
+        toast.info(`« ${product.name} » a été masqué de la vitrine`)
+      }
     } catch (err: any) {
       // Revert on failure
       setProducts((prev) =>
         prev.map((p) => (p.id === product.id ? { ...p, is_active: product.is_active } : p))
       )
-      alert("Erreur lors de la mise à jour du statut : " + (err?.message || "Erreur"))
+      toast.error("Erreur lors de la mise à jour du statut : " + (err?.message || "Erreur"))
     } finally {
       setTogglingId(null)
     }
@@ -185,7 +198,7 @@ export default function AdminProductsPage() {
       }
       setToggleConfirm(null)
     } catch (err: any) {
-      alert("Erreur lors de la modification : " + (err?.message || "Erreur"))
+      toast.error("Erreur lors de la modification : " + (err?.message || "Erreur"))
     } finally {
       setConfirmingToggle(false)
     }
@@ -194,6 +207,7 @@ export default function AdminProductsPage() {
   // Delete product and sub-records
   const handleDeleteProduct = async () => {
     if (!productToDelete) return
+    const deletedName = productToDelete.name
     setDeleting(true)
     setDeleteError(null)
 
@@ -217,8 +231,11 @@ export default function AdminProductsPage() {
       // Remove from local state
       setProducts((prev) => prev.filter((p) => p.id !== productToDelete.id))
       setProductToDelete(null)
+      toast.success(`Le parfum « ${deletedName} » a été supprimé avec succès`)
     } catch (err: any) {
-      setDeleteError(err?.message || "Une erreur est survenue lors de la suppression.")
+      const msg = err?.message || "Une erreur est survenue lors de la suppression."
+      setDeleteError(msg)
+      toast.error(msg)
     } finally {
       setDeleting(false)
     }
@@ -255,11 +272,16 @@ export default function AdminProductsPage() {
       }
 
       setProducts(data || [])
+      if (isManualRefresh) {
+        toast.success("Catalogue actualisé avec succès")
+      }
     } catch (err: any) {
-      setError(
-        err?.message ||
-          "Impossible de charger les produits. Veuillez vérifier votre connexion Supabase."
-      )
+      const errMsg = err?.message ||
+        "Impossible de charger les produits. Veuillez vérifier votre connexion Supabase."
+      setError(errMsg)
+      if (isManualRefresh) {
+        toast.error("Échec du rafraîchissement : " + errMsg)
+      }
     } finally {
       setLoading(false)
       setRefreshing(false)

@@ -18,6 +18,7 @@ import {
   Upload,
 } from "lucide-react"
 import { createBrowserClient } from "@/lib/supabase/client"
+import { toast } from "sonner"
 
 interface VariantInput {
   size_ml: number | ""
@@ -207,9 +208,12 @@ export default function AddProductPage() {
         }
 
         setImages(combined)
+        toast.success(`${newUploadedItems.length} image(s) téléversée(s) avec succès`)
       }
     } catch (err: any) {
-      setUploadError(err?.message || "Impossible de téléverser les fichiers.")
+      const msg = err?.message || "Impossible de téléverser les fichiers."
+      setUploadError(msg)
+      toast.error(msg)
     } finally {
       setUploadingImages(false)
       if (fileInputRef.current) {
@@ -246,22 +250,30 @@ export default function AddProductPage() {
 
     // 1. Validation
     if (!name.trim()) {
-      setError("Le nom du parfum est requis.")
+      const msg = "Le nom du parfum est requis."
+      setError(msg)
+      toast.error(msg)
       return
     }
     if (!brand.trim()) {
-      setError("La marque de parfum est requise.")
+      const msg = "La marque de parfum est requise."
+      setError(msg)
+      toast.error(msg)
       return
     }
 
     const finalSlug = slug.trim() ? slugify(slug) : slugify(name)
     if (!finalSlug) {
-      setError("Un slug valide est requis pour l'URL du produit.")
+      const msg = "Un slug valide est requis pour l'URL du produit."
+      setError(msg)
+      toast.error(msg)
       return
     }
 
     if (variants.length === 0) {
-      setError("Veuillez renseigner au moins une variante (format / prix).")
+      const msg = "Veuillez renseigner au moins une variante (format / prix)."
+      setError(msg)
+      toast.error(msg)
       return
     }
 
@@ -273,19 +285,27 @@ export default function AddProductPage() {
       const stock = Number(v.stock_quantity)
 
       if (!size || size <= 0 || !Number.isInteger(size)) {
-        setError("Chaque taille doit être un nombre entier positif en ml (ex: 10, 20).")
+        const msg = "Chaque taille doit être un nombre entier positif en ml (ex: 10, 20)."
+        setError(msg)
+        toast.error(msg)
         return
       }
       if (price < 0 || isNaN(price)) {
-        setError("Le prix ne peut pas être négatif.")
+        const msg = "Le prix ne peut pas être négatif."
+        setError(msg)
+        toast.error(msg)
         return
       }
       if (stock < 0 || !Number.isInteger(stock) || isNaN(stock)) {
-        setError("Le stock doit être un nombre entier supérieur ou égal à 0.")
+        const msg = "Le stock doit être un nombre entier supérieur ou égal à 0."
+        setError(msg)
+        toast.error(msg)
         return
       }
       if (sizesSet.has(size)) {
-        setError(`Format dupliqué : vous avez défini plusieurs variantes de ${size} ml pour ce parfum.`)
+        const msg = `Format dupliqué : vous avez défini plusieurs variantes de ${size} ml pour ce parfum.`
+        setError(msg)
+        toast.error(msg)
         return
       }
       sizesSet.add(size)
@@ -385,6 +405,7 @@ export default function AddProductPage() {
       }
 
       // Success -> Redirect to products list
+      toast.success(`Le parfum « ${name.trim()} » a été créé avec succès !`)
       router.push("/admin/products")
       router.refresh()
     } catch (err: any) {
@@ -396,7 +417,9 @@ export default function AddProductPage() {
           console.error("Cleanup error after failed creation:", cleanupErr)
         }
       }
-      setError(err?.message || "Une erreur est survenue lors de l'enregistrement du produit.")
+      const msg = err?.message || "Une erreur est survenue lors de l'enregistrement du produit."
+      setError(msg)
+      toast.error(msg)
       setSubmitting(false)
     }
   }

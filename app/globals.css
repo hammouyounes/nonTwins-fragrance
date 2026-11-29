@@ -17,6 +17,114 @@
 }
 .text-white, [class*="text-white"] { color: #ffffff !important; }
 
+/* Sonner Toast Customizations: Compact width, clear X button & Bottom Time Band */
+[data-sonner-toaster] {
+  --width: 300px !important;
+  max-width: 90vw !important;
+}
+
+[data-sonner-toast] {
+  position: relative !important;
+  overflow: hidden !important;
+  width: var(--width) !important;
+  max-width: 310px !important;
+  padding: 12px 34px 14px 14px !important;
+  border-radius: 12px !important;
+  font-size: 12px !important;
+  line-height: 1.4 !important;
+}
+
+/* Clear X Close Button (inside top-right, perfectly visible) */
+[data-sonner-toast] [data-close-button] {
+  position: absolute !important;
+  left: auto !important;
+  right: 8px !important;
+  top: 8px !important;
+  transform: none !important;
+  width: 20px !important;
+  height: 20px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  border-radius: 5px !important;
+  background: rgba(255, 255, 255, 0.9) !important;
+  border: 1px solid rgba(0, 0, 0, 0.15) !important;
+  color: #171716 !important;
+  opacity: 0.8 !important;
+  cursor: pointer !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06) !important;
+  transition: all 0.15s ease-in-out !important;
+  z-index: 30 !important;
+}
+
+[data-sonner-toast] [data-close-button]:hover {
+  opacity: 1 !important;
+  background: #ffffff !important;
+  border-color: rgba(0, 0, 0, 0.3) !important;
+  color: #000000 !important;
+  transform: scale(1.06) !important;
+}
+
+[data-sonner-toast] [data-close-button] svg {
+  width: 12px !important;
+  height: 12px !important;
+  stroke-width: 2.5 !important;
+  color: #171716 !important;
+}
+
+/* Time Band: positioned strictly along the bottom edge */
+[data-sonner-toast]::before {
+  content: '' !important;
+  position: absolute !important;
+  bottom: 0 !important;
+  top: auto !important;
+  left: 0 !important;
+  right: 0 !important;
+  height: 3px !important;
+  width: 100% !important;
+  transform-origin: left !important;
+  animation: sonner-toast-timeband 3s linear forwards !important;
+  pointer-events: none !important;
+  background: currentColor !important;
+  opacity: 0.35 !important;
+  z-index: 20 !important;
+}
+
+[data-sonner-toast][data-type='success']::before {
+  background: #059669 !important;
+  opacity: 0.9 !important;
+}
+
+[data-sonner-toast][data-type='error']::before {
+  background: #dc2626 !important;
+  opacity: 0.9 !important;
+}
+
+[data-sonner-toast][data-type='info']::before {
+  background: #2563eb !important;
+  opacity: 0.9 !important;
+}
+
+[data-sonner-toast][data-type='warning']::before {
+  background: #d97706 !important;
+  opacity: 0.9 !important;
+}
+
+[data-sonner-toaster]:hover [data-sonner-toast]::before {
+  animation-play-state: paused !important;
+}
+
+@keyframes sonner-toast-timeband {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+
+
 .site-header{height:78px;position:sticky;top:0;z-index:30;background:rgba(255,255,255,.94);backdrop-filter:blur(14px);border-bottom:1px solid rgba(23,23,22,.07)}.header-inner{height:100%;max-width:1440px;margin:0 auto;padding:0 7.1%;display:flex;align-items:center;justify-content:space-between}.wordmark{font-family:var(--serif);font-size:27px;letter-spacing:-1.5px;font-weight:500}.wordmark-dot{color:#a78e6e}.desktop-nav{display:flex;align-items:center;gap:39px;margin-left:62px}.desktop-nav a,.mobile-nav a{font-size:11px;letter-spacing:.045em;color:#5f5e5a;transition:color .2s}.desktop-nav a:hover,.mobile-nav a:hover{color:#111}.header-actions{display:flex;align-items:center;gap:18px}.bag-link{display:flex;align-items:center;gap:8px}.bag-count{font-size:10px;color:#777}.mobile-menu,.mobile-nav{display:none}
 .hero-slider{position:relative;width:100%;min-height:580px;height:78vh;max-height:760px;overflow:hidden;background:#141312;display:flex;align-items:center;outline:none}
 .hero-slide{position:absolute;inset:0;opacity:0;visibility:hidden;transition:opacity .9s cubic-bezier(.4,0,.2,1),visibility .9s;z-index:1}

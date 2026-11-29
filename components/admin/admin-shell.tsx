@@ -18,6 +18,7 @@ import {
   Loader2,
 } from "lucide-react"
 import { createBrowserClient } from "@/lib/supabase/client"
+import { toast } from "sonner"
 
 interface NavItem {
   label: string
@@ -75,10 +76,12 @@ export function AdminShell({ children, userEmail }: AdminShellProps) {
       setLoggingOut(true)
       const supabase = createBrowserClient()
       await supabase.auth.signOut()
+      toast.success("Déconnexion réussie")
       router.push("/admin/login")
       router.refresh()
-    } catch (err) {
+    } catch (err: any) {
       console.error("Erreur lors de la déconnexion Supabase:", err)
+      toast.error("Erreur lors de la déconnexion : " + (err?.message || "Erreur"))
     } finally {
       setLoggingOut(false)
     }
