@@ -19,6 +19,7 @@ import {
   Trash2,
   Loader2,
   AlertTriangle,
+  Check,
 } from "lucide-react"
 import { createBrowserClient } from "@/lib/supabase/client"
 
@@ -55,6 +56,12 @@ export interface ProductRecord {
   product_images?: ProductImage[]
 }
 
+export interface ToggleConfirmation {
+  type: "availability" | "status"
+  product: ProductRecord
+  nextValue: boolean
+}
+
 export default function AdminProductsPage() {
   const [products, setProducts] = useState<ProductRecord[]>([])
   const [loading, setLoading] = useState(true)
@@ -71,17 +78,38 @@ export default function AdminProductsPage() {
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
 
+  // Toggle verification modal state (Yes / No)
+  const [toggleConfirm, setToggleConfirm] = useState<ToggleConfirmation | null>(null)
+  const [confirmingToggle, setConfirmingToggle] = useState(false)
+
   // Status toggle loading state
   const [togglingId, setTogglingId] = useState<string | null>(null)
   const [togglingAvailabilityId, setTogglingAvailabilityId] = useState<string | null>(null)
 
   const supabase = createBrowserClient()
 
-  // Toggle product availability (En stock vs Rupture)
-  const handleToggleAvailability = async (product: ProductRecord) => {
-    setTogglingAvailabilityId(product.id)
+  // Open verification dialog for availability change
+  const requestToggleAvailability = (product: ProductRecord) => {
     const currentlyAvailable = (product.product_variants || []).some((v) => v.is_available)
-    const newAvailability = !currentlyAvailable
+    setToggleConfirm({
+      type: "availability",
+      product,
+      nextValue: !currentlyAvailable,
+    })
+  }
+
+  // Open verification dialog for status change
+  const requestToggleStatus = (product: ProductRecord) => {
+    setToggleConfirm({
+      type: "status",
+      product,
+      nextValue: !product.is_active,
+    })
+  }
+
+  // Execute confirmed availability toggle
+  const handleToggleAvailability = async (product: ProductRecord, newAvailability: boolean) => {
+    setTogglingAvailabilityId(product.id)
 
     // Optimistic UI update
     setProducts((prev) =>
@@ -118,10 +146,9 @@ export default function AdminProductsPage() {
     }
   }
 
-  // Quick toggle active status
-  const handleToggleStatus = async (product: ProductRecord) => {
+  // Execute confirmed active status toggle
+  const handleToggleStatus = async (product: ProductRecord, newStatus: boolean) => {
     setTogglingId(product.id)
-    const newStatus = !product.is_active
 
     // Optimistic UI update
     setProducts((prev) =>
@@ -143,6 +170,24 @@ export default function AdminProductsPage() {
       alert("Erreur lors de la mise à jour du statut : " + (err?.message || "Erreur"))
     } finally {
       setTogglingId(null)
+    }
+  }
+
+  // Execute whatever toggle was verified by user clicking "Oui, confirmer"
+  const executeToggleConfirm = async () => {
+    if (!toggleConfirm) return
+    setConfirmingToggle(true)
+    try {
+      if (toggleConfirm.type === "availability") {
+        await handleToggleAvailability(toggleConfirm.product, toggleConfirm.nextValue)
+      } else {
+        await handleToggleStatus(toggleConfirm.product, toggleConfirm.nextValue)
+      }
+      setToggleConfirm(null)
+    } catch (err: any) {
+      alert("Erreur lors de la modification : " + (err?.message || "Erreur"))
+    } finally {
+      setConfirmingToggle(false)
     }
   }
 
@@ -290,8 +335,8 @@ export default function AdminProductsPage() {
             href="/admin/products/new"
             className="px-4 py-2.5 rounded-lg bg-[#171716] hover:bg-[#2b2a27] text-white text-xs font-medium tracking-wide flex items-center gap-2 transition-all shadow-sm"
           >
-            <Plus size={15} />
-            <span>Ajouter un parfum</span>
+            <Plus size={15} className="text-white" />
+            <span className="text-white">Ajouter un parfum</span>
           </Link>
         </div>
       </div>
@@ -415,8 +460,8 @@ export default function AdminProductsPage() {
                 href="/admin/products/new"
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#171716] hover:bg-[#2b2a27] text-white text-xs font-medium transition-colors"
               >
-                <Plus size={14} />
-                <span>Ajouter un premier parfum</span>
+                <Plus size={14} className="text-white" />
+                <span className="text-white">Ajouter un premier parfum</span>
               </Link>
             )}
           </div>
@@ -587,7 +632,7 @@ export default function AdminProductsPage() {
                             role="switch"
                             aria-checked={isAvailable}
                             disabled={isTogglingAvailability}
-                            onClick={() => handleToggleAvailability(product)}
+                            onClick={() => requestToggleAvailability(product)}
                             title={
                               isAvailable
                                 ? "En stock — Cliquez pour marquer en rupture"
@@ -633,7 +678,7 @@ export default function AdminProductsPage() {
                           type="button"
                           role="switch"
                           aria-checked={product.is_active}
-                          onClick={() => handleToggleStatus(product)}
+                          onClick={() => requestToggleStatus(product)}
                           disabled={isToggling}
                           title={
                             product.is_active
@@ -787,13 +832,131 @@ export default function AdminProductsPage() {
               >
                 {deleting ? (
                   <>
-                    <Loader2 size={13} className="animate-spin" />
-                    <span>Suppression...</span>
+                    <Loader2 size={13} className="animate-spin text-white" />
+                    <span className="text-white">Suppression...</span>
                   </>
                 ) : (
                   <>
-                    <Trash2 size={13} />
-                    <span>Confirmer la suppression</span>
+                    <Trash2 size={13} className="text-white" />
+                    <span className="text-white">Confirmer la suppression</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TOGGLE CONFIRMATION MODAL (YES / NO) */}
+      {toggleConfirm && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-[#eae7e1] shadow-2xl max-w-md w-full p-6 space-y-5 animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-start gap-3.5">
+              <div
+                className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${
+                  toggleConfirm.type === "availability"
+                    ? toggleConfirm.nextValue
+                      ? "bg-[#ecfdf5] text-[#059669]"
+                      : "bg-[#fef2f2] text-[#b91c1c]"
+                    : toggleConfirm.nextValue
+                    ? "bg-[#f5f2ec] text-[#171716]"
+                    : "bg-[#f3f4f6] text-[#706e68]"
+                }`}
+              >
+                {toggleConfirm.type === "availability" ? (
+                  toggleConfirm.nextValue ? (
+                    <CheckCircle2 size={20} />
+                  ) : (
+                    <AlertTriangle size={20} />
+                  )
+                ) : toggleConfirm.nextValue ? (
+                  <Sparkles size={20} />
+                ) : (
+                  <AlertCircle size={20} />
+                )}
+              </div>
+
+              <div className="space-y-1">
+                <h3 className="font-serif text-lg font-medium text-[#171716]">
+                  {toggleConfirm.type === "availability"
+                    ? toggleConfirm.nextValue
+                      ? "Remettre en stock ?"
+                      : "Marquer en rupture de stock ?"
+                    : toggleConfirm.nextValue
+                    ? "Publier sur la vitrine ?"
+                    : "Masquer de la vitrine ?"}
+                </h3>
+
+                <p className="text-xs text-[#706e68] leading-relaxed">
+                  {toggleConfirm.type === "availability" ? (
+                    toggleConfirm.nextValue ? (
+                      <>
+                        Confirmez-vous la remise en stock du parfum{" "}
+                        <strong className="text-[#171716]">
+                          « {toggleConfirm.product.name} »
+                        </strong>{" "}
+                        ({toggleConfirm.product.brand}) ? Il sera immédiatement disponible à la commande sur la vitrine.
+                      </>
+                    ) : (
+                      <>
+                        Confirmez-vous la mise en rupture de stock du parfum{" "}
+                        <strong className="text-[#171716]">
+                          « {toggleConfirm.product.name} »
+                        </strong>{" "}
+                        ({toggleConfirm.product.brand}) ? Il sera affiché comme « Rupture de stock » et les commandes seront bloquées.
+                      </>
+                    )
+                  ) : toggleConfirm.nextValue ? (
+                    <>
+                      Confirmez-vous la publication du parfum{" "}
+                      <strong className="text-[#171716]">
+                        « {toggleConfirm.product.name} »
+                      </strong>{" "}
+                      sur la vitrine ? Il sera immédiatement visible par tous vos clients.
+                    </>
+                  ) : (
+                    <>
+                      Confirmez-vous le masquage du parfum{" "}
+                      <strong className="text-[#171716]">
+                        « {toggleConfirm.product.name} »
+                      </strong>{" "}
+                      ? Il ne sera plus visible sur le site public ni accessible via son lien.
+                    </>
+                  )}
+                </p>
+              </div>
+            </div>
+
+            {/* Action buttons: Non (Annuler) / Oui (Confirmer) */}
+            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[#f2f0eb]">
+              <button
+                type="button"
+                disabled={confirmingToggle}
+                onClick={() => setToggleConfirm(null)}
+                className="px-4 py-2 text-xs font-medium text-[#55534e] hover:text-[#171716] border border-[#dfddd7] rounded-lg hover:bg-[#faf9f7] transition-colors disabled:opacity-50"
+              >
+                Non, annuler
+              </button>
+
+              <button
+                type="button"
+                disabled={confirmingToggle}
+                onClick={executeToggleConfirm}
+                className={`px-4 py-2 rounded-lg text-white text-xs font-medium flex items-center gap-1.5 transition-colors shadow-xs disabled:opacity-50 ${
+                  toggleConfirm.type === "availability" && !toggleConfirm.nextValue
+                    ? "bg-[#b91c1c] hover:bg-[#991b1b]"
+                    : "bg-[#171716] hover:bg-[#2b2a27]"
+                }`}
+              >
+                {confirmingToggle ? (
+                  <>
+                    <Loader2 size={13} className="animate-spin text-[#dfcaa7]" />
+                    <span className="text-white">Mise à jour...</span>
+                  </>
+                ) : (
+                  <>
+                    <Check size={13} className="text-white" />
+                    <span className="text-white">Oui, confirmer</span>
                   </>
                 )}
               </button>

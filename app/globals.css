@@ -5,7 +5,18 @@
 @custom-variant dark (&:is(.dark *));
 @theme inline { --color-background: var(--background); --color-foreground: var(--foreground); --color-border: var(--border); --font-sans: 'DM Sans', sans-serif; --font-serif: 'Playfair Display', serif; --radius: .25rem; }
 :root { color-scheme:light; --background:#fff; --foreground:#171716; --border:#e8e7e4; --ink:#171716; --paper:#fff; --soft:#f5f4f1; --muted:#777672; --line:#e8e7e4; --serif:'Playfair Display',Georgia,serif; --sans:'DM Sans',Arial,sans-serif; }
-*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#fff;color:var(--ink);font-family:var(--sans);font-size:14px;-webkit-font-smoothing:antialiased}a{color:inherit;text-decoration:none}button,input,select{font:inherit}button{color:inherit}::selection{background:#dedbd2;color:#171716}
+@layer base {
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: #fff; color: var(--ink); font-family: var(--sans); font-size: 14px; -webkit-font-smoothing: antialiased; }
+  a { text-decoration: none; }
+  a:not([class*="text-"]) { color: inherit; }
+  button, input, select { font: inherit; }
+  button:not([class*="text-"]) { color: inherit; }
+  ::selection { background: #dedbd2; color: #171716; }
+}
+.text-white, [class*="text-white"] { color: #ffffff !important; }
+
 .site-header{height:78px;position:sticky;top:0;z-index:30;background:rgba(255,255,255,.94);backdrop-filter:blur(14px);border-bottom:1px solid rgba(23,23,22,.07)}.header-inner{height:100%;max-width:1440px;margin:0 auto;padding:0 7.1%;display:flex;align-items:center;justify-content:space-between}.wordmark{font-family:var(--serif);font-size:27px;letter-spacing:-1.5px;font-weight:500}.wordmark-dot{color:#a78e6e}.desktop-nav{display:flex;align-items:center;gap:39px;margin-left:62px}.desktop-nav a,.mobile-nav a{font-size:11px;letter-spacing:.045em;color:#5f5e5a;transition:color .2s}.desktop-nav a:hover,.mobile-nav a:hover{color:#111}.header-actions{display:flex;align-items:center;gap:18px}.bag-link{display:flex;align-items:center;gap:8px}.bag-count{font-size:10px;color:#777}.mobile-menu,.mobile-nav{display:none}
 .hero-slider{position:relative;width:100%;min-height:580px;height:78vh;max-height:760px;overflow:hidden;background:#141312;display:flex;align-items:center;outline:none}
 .hero-slide{position:absolute;inset:0;opacity:0;visibility:hidden;transition:opacity .9s cubic-bezier(.4,0,.2,1),visibility .9s;z-index:1}

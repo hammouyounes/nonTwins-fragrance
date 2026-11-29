@@ -1002,12 +1002,12 @@ export default function AddProductPage() {
             {submitting ? (
               <>
                 <Loader2 size={15} className="animate-spin text-[#dfcaa7]" />
-                <span>Création en cours...</span>
+                <span className="text-white">Création en cours...</span>
               </>
             ) : (
               <>
-                <Check size={15} />
-                <span>Enregistrer le parfum</span>
+                <Check size={15} className="text-white" />
+                <span className="text-white">Enregistrer le parfum</span>
               </>
             )}
           </button>

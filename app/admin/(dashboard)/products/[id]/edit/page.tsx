@@ -1126,12 +1126,12 @@ export default function EditProductPage() {
             {submitting ? (
               <>
                 <Loader2 size={15} className="animate-spin text-[#dfcaa7]" />
-                <span>Enregistrement en cours...</span>
+                <span className="text-white">Enregistrement en cours...</span>
               </>
             ) : (
               <>
-                <Check size={15} />
-                <span>Mettre à jour le parfum</span>
+                <Check size={15} className="text-white" />
+                <span className="text-white">Mettre à jour le parfum</span>
               </>
             )}
           </button>

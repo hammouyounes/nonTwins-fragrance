@@ -232,12 +232,12 @@ function AdminLoginForm() {
               {loading ? (
                 <>
                   <Loader2 size={16} className="animate-spin text-[#dfcaa7]" />
-                  <span>Vérification des accès...</span>
+                  <span className="text-white">Vérification des accès...</span>
                 </>
               ) : (
                 <>
-                  <span>Accéder au Dashboard</span>
-                  <ArrowRight size={14} />
+                  <span className="text-white">Accéder au Dashboard</span>
+                  <ArrowRight size={14} className="text-white" />
                 </>
               )}
             </button>

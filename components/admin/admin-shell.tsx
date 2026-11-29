@@ -154,7 +154,9 @@ export function AdminShell({ children, userEmail }: AdminShellProps) {
                     size={17}
                     className={active ? "text-[#dfcaa7]" : "text-[#7a7872]"}
                   />
-                  <span>{item.label}</span>
+                  <span className={active ? "text-white font-medium" : ""}>
+                    {item.label}
+                  </span>
                 </Link>
               )
             })}
