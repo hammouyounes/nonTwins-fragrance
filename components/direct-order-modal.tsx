@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import Image from "next/image"
 import {
   X,
@@ -43,6 +43,7 @@ export function DirectOrderModal({
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [completedOrder, setCompletedOrder] = useState<any | null>(null)
+  const idempotencyKeyRef = useRef<string | null>(null)
 
   if (!isOpen) return null
 
@@ -92,9 +93,19 @@ export function DirectOrderModal({
     setSubmitting(true)
 
     try {
+      if (!idempotencyKeyRef.current) {
+        idempotencyKeyRef.current =
+          typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+            ? crypto.randomUUID()
+            : `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`
+      }
+
       const response = await fetch("/api/orders", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "X-Idempotency-Key": idempotencyKeyRef.current,
+        },
         body: JSON.stringify({
           customer_name: name.trim(),
           customer_phone: phone.trim(),
@@ -105,13 +116,21 @@ export function DirectOrderModal({
         }),
       })
 
-      const data = await response.json()
+      const rawText = await response.text()
+      let data: any = {}
+      try {
+        data = rawText ? JSON.parse(rawText) : {}
+      } catch {
+        throw new Error("Erreur serveur lors de l'enregistrement de la commande.")
+      }
 
       if (!response.ok || !data.success) {
+        idempotencyKeyRef.current = null
         throw new Error(data.error || "Une erreur est survenue lors de la commande.")
       }
 
       setCompletedOrder(data.order)
+      idempotencyKeyRef.current = null
       if (onSuccess) {
         onSuccess(data.order)
       }
@@ -130,6 +149,7 @@ export function DirectOrderModal({
     setWebsite("")
     setError(null)
     setCompletedOrder(null)
+    idempotencyKeyRef.current = null
     onClose()
   }
 

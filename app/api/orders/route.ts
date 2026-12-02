@@ -1,10 +1,12 @@
 import { createHash } from "node:crypto"
 import { NextRequest, NextResponse } from "next/server"
 import { createClient, type SupabaseClient } from "@supabase/supabase-js"
+import { processTelegramOutbox } from "@/lib/telegram"
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const PHONE_ALLOWED_CHARS_REGEX = /^\+?[0-9\s().-]+$/
+const IDEMPOTENCY_KEY_REGEX = /^[a-zA-Z0-9_-]{16,64}$/
 
 const MAX_ITEMS_PER_ORDER = 20
 const MAX_QUANTITY_PER_ITEM = 20
@@ -12,9 +14,17 @@ const RATE_LIMIT_WINDOW_SECONDS = 60
 const RATE_LIMIT_WINDOW_MS = RATE_LIMIT_WINDOW_SECONDS * 1000
 const RATE_LIMIT_MAX_REQUESTS = 5
 const MAX_TRACKED_IPS = 2_000
+const IDEMPOTENCY_TTL_MS = 5 * 60_000
+const MAX_IDEMPOTENCY_ENTRIES = 500
 
 // Secondary fallback store used only if persistent DB rate-limit check fails unexpectedly
 const fallbackRateLimitStore = new Map<string, number[]>()
+
+// Secondary fallback store used only if persistent DB idempotency table is unavailable
+const fallbackIdempotencyStore = new Map<
+  string,
+  { expiresAt: number; payload: Record<string, unknown> }
+>()
 
 interface RawOrderItemInput {
   product_id?: unknown
@@ -44,6 +54,85 @@ function getClientIp(request: NextRequest): string {
 function hashClientKey(ip: string): string {
   const salt = (process.env.SUPABASE_SERVICE_ROLE_KEY || "nontwins-rl").slice(-16)
   return createHash("sha256").update(`${ip}:${salt}`).digest("hex")
+}
+
+function hashScopedIdempotencyKey(keyHash: string, rawKey: string): string {
+  return createHash("sha256").update(`${keyHash}:${rawKey}`).digest("hex")
+}
+
+async function getPersistentIdempotentResponse(
+  supabase: SupabaseClient,
+  scopedKeyHash: string
+): Promise<Record<string, unknown> | null> {
+  try {
+    const { data, error } = await supabase
+      .from("order_idempotency_keys")
+      .select("response_payload, expires_at")
+      .eq("scoped_key_hash", scopedKeyHash)
+      .maybeSingle()
+
+    if (error) {
+      const mem = fallbackIdempotencyStore.get(scopedKeyHash)
+      if (mem && mem.expiresAt > Date.now()) return mem.payload
+      if (mem) fallbackIdempotencyStore.delete(scopedKeyHash)
+      return null
+    }
+
+    if (!data) return null
+
+    const expiresAtMs = new Date(data.expires_at).getTime()
+    if (!Number.isFinite(expiresAtMs) || expiresAtMs <= Date.now()) {
+      await supabase
+        .from("order_idempotency_keys")
+        .delete()
+        .eq("scoped_key_hash", scopedKeyHash)
+      return null
+    }
+
+    return data.response_payload as Record<string, unknown>
+  } catch {
+    const mem = fallbackIdempotencyStore.get(scopedKeyHash)
+    return mem && mem.expiresAt > Date.now() ? mem.payload : null
+  }
+}
+
+async function savePersistentIdempotentResponse(
+  supabase: SupabaseClient,
+  scopedKeyHash: string,
+  orderId: string,
+  payload: Record<string, unknown>
+): Promise<void> {
+  const expiresAtIso = new Date(Date.now() + IDEMPOTENCY_TTL_MS).toISOString()
+
+  try {
+    // Prune expired records opportunistically
+    await supabase
+      .from("order_idempotency_keys")
+      .delete()
+      .lt("expires_at", new Date().toISOString())
+
+    const { error } = await supabase.from("order_idempotency_keys").upsert({
+      scoped_key_hash: scopedKeyHash,
+      order_id: orderId,
+      response_payload: payload,
+      expires_at: expiresAtIso,
+    })
+
+    if (!error) return
+  } catch {
+    // Fallback to process memory only if persistent storage is unavailable
+  }
+
+  if (fallbackIdempotencyStore.size >= MAX_IDEMPOTENCY_ENTRIES) {
+    const now = Date.now()
+    for (const [k, v] of fallbackIdempotencyStore.entries()) {
+      if (v.expiresAt <= now) fallbackIdempotencyStore.delete(k)
+    }
+  }
+  fallbackIdempotencyStore.set(scopedKeyHash, {
+    expiresAt: Date.now() + IDEMPOTENCY_TTL_MS,
+    payload,
+  })
 }
 
 function checkFallbackInMemoryRateLimit(keyHash: string): {
@@ -187,9 +276,24 @@ export async function POST(request: NextRequest) {
   try {
     const supabase = getServiceOrderClient()
 
-    // 1. Persistent shared rate limiting check (PostgreSQL RPC across all server instances)
+    // 1. Persistent shared idempotency & rate limiting checks
     const clientIp = getClientIp(request)
     const keyHash = hashClientKey(clientIp)
+    const rawIdempotencyKey = request.headers.get("x-idempotency-key")?.trim() || ""
+    const scopedIdempotencyHash = IDEMPOTENCY_KEY_REGEX.test(rawIdempotencyKey)
+      ? hashScopedIdempotencyKey(keyHash, rawIdempotencyKey)
+      : null
+
+    if (scopedIdempotencyHash) {
+      const cached = await getPersistentIdempotentResponse(
+        supabase,
+        scopedIdempotencyHash
+      )
+      if (cached) {
+        return NextResponse.json(cached)
+      }
+    }
+
     const rateCheck = await checkPersistentRateLimit(supabase, keyHash)
     if (!rateCheck.allowed) {
       return NextResponse.json(
@@ -407,8 +511,9 @@ export async function POST(request: NextRequest) {
     }
 
     const order = orderResult as Record<string, unknown>
+    const orderId = String(order.id)
 
-    return NextResponse.json({
+    const responsePayload = {
       success: true,
       order: {
         id: order.id,
@@ -422,7 +527,32 @@ export async function POST(request: NextRequest) {
         created_at: order.created_at,
       },
       itemsCount: order.items_count ?? validatedItems.length,
+    }
+
+    if (scopedIdempotencyHash) {
+      await savePersistentIdempotentResponse(
+        supabase,
+        scopedIdempotencyHash,
+        orderId,
+        responsePayload
+      )
+    }
+
+    // 7. Attempt immediate Telegram outbox delivery for this order (non-fatal if Telegram is down)
+    //    If Telegram succeeds, opportunistically flush up to 2 due pending retries.
+    const immediateResult = await processTelegramOutbox(supabase, {
+      orderId,
+      limit: 1,
     })
+
+    if (immediateResult.sent > 0) {
+      await processTelegramOutbox(supabase, {
+        limit: 2,
+        timeoutMs: 2_500,
+      })
+    }
+
+    return NextResponse.json(responsePayload)
   } catch (err: any) {
     const code =
       err?.message === "SERVER_SUPABASE_CONFIG_MISSING"
