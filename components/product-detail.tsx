@@ -65,9 +65,6 @@ export function ProductDetail({ product }: { product: Product }) {
           )}
 
           <p className="detail-description">{product.description}</p>
-          <div className="detail-rating">
-            <span>✳</span> Une fragrance sélectionnée avec soin
-          </div>
           <div className="detail-divider" />
           <div className="detail-label">
             <span>Choisissez votre format</span>
@@ -89,16 +86,6 @@ export function ProductDetail({ product }: { product: Product }) {
                 {!item.available && <small>Épuisé</small>}
               </button>
             ))}
-          </div>
-          <div
-            className={`availability ${
-              option.available ? "" : "unavailable-text"
-            }`}
-          >
-            <span className="availability-dot" />
-            {option.available
-              ? "En stock — prêt à être préparé"
-              : "Rupture de stock — indisponible dans ce format"}
           </div>
           <div className="purchase-row">
             <div className="quantity-control" aria-label="Quantité">
