@@ -1,5 +1,7 @@
 export type SizeOption = {
+  variantId?: string
   size: string
+  sizeMl?: number
   price: number
   available: boolean
 }
@@ -38,7 +40,9 @@ export function mapDbProductToProduct(row: any): Product {
   )
 
   const sizes: SizeOption[] = sortedVariants.map((v: any) => ({
+    variantId: v.id ? String(v.id) : undefined,
     size: `${v.size_ml} ML`,
+    sizeMl: Number(v.size_ml) || undefined,
     price: Number(v.price) || 0,
     available: Boolean(
       v.is_available === true &&

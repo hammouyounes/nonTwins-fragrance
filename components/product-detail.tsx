@@ -7,6 +7,7 @@ import type { Product } from "@/lib/products"
 import { formatPrice } from "@/lib/products"
 import { useCart } from "@/lib/cart-context"
 import { OrderForm } from "@/components/order-form"
+import { DirectOrderModal } from "@/components/direct-order-modal"
 
 export function ProductDetail({ product }: { product: Product }) {
   const isAnyAvailable = product.sizes.some((s) => s.available)
@@ -16,6 +17,7 @@ export function ProductDetail({ product }: { product: Product }) {
   )
   const [quantity, setQuantity] = useState(1)
   const [added, setAdded] = useState(false)
+  const [directOrderOpen, setDirectOrderOpen] = useState(false)
   const { add } = useCart()
 
   const option =
@@ -121,10 +123,23 @@ export function ProductDetail({ product }: { product: Product }) {
             </span>
           </div>
           {option.available ? (
-            <OrderForm
-              items={[{ product, size, quantity }]}
-              buttonLabel="Commander via WhatsApp"
-            />
+            <>
+              {/* Button 1: Commander maintenant (Direct order into DB) */}
+              <button
+                type="button"
+                onClick={() => setDirectOrderOpen(true)}
+                className="button button-dark full-width font-medium tracking-wide flex items-center justify-center gap-2 cursor-pointer shadow-sm hover:shadow transition-all mb-2"
+              >
+                <ShoppingBag size={15} className="text-[#dfcaa7]" />
+                <span className="text-white">Commander maintenant</span>
+              </button>
+
+              {/* Button 2: Commander via WhatsApp */}
+              <OrderForm
+                items={[{ product, size, quantity }]}
+                buttonLabel="Commander via WhatsApp"
+              />
+            </>
           ) : (
             <button
               className="button button-whatsapp full-width button-disabled opacity-60 cursor-not-allowed"
@@ -176,6 +191,12 @@ export function ProductDetail({ product }: { product: Product }) {
           )}
         </div>
       </div>
+
+      <DirectOrderModal
+        isOpen={directOrderOpen}
+        onClose={() => setDirectOrderOpen(false)}
+        items={[{ product, size, quantity }]}
+      />
     </main>
   )
 }
