@@ -5,6 +5,26 @@ import { useSearchParams } from "next/navigation"
 import { Search, SlidersHorizontal } from "lucide-react"
 import type { Product } from "@/lib/products"
 import { ProductCard } from "@/components/storefront"
+import { SelectField, type SelectOption } from "@/components/ui/select-field"
+
+const CATEGORY_OPTIONS: SelectOption[] = [
+  { value: "Toutes les familles", label: "Toutes les familles" },
+  { value: "Homme", label: "Homme" },
+  { value: "Femme", label: "Femme" },
+  { value: "Mixte", label: "Mixte" },
+]
+
+const AVAILABILITY_OPTIONS: SelectOption[] = [
+  { value: "Tous les parfums", label: "Tous les parfums" },
+  { value: "Disponibles", label: "Disponibles" },
+  { value: "Épuisés", label: "Épuisés" },
+]
+
+const SORT_OPTIONS: SelectOption[] = [
+  { value: "featured", label: "Notre sélection" },
+  { value: "asc", label: "Prix croissant" },
+  { value: "desc", label: "Prix décroissant" },
+]
 
 export function CatalogClient({
   initialProducts,
@@ -96,51 +116,44 @@ export function CatalogClient({
           <SlidersHorizontal size={15} /> Filtrer par
         </div>
 
-        <select
+        <SelectField
           value={brand}
-          onChange={(e) => setBrand(e.target.value)}
-          aria-label="Filtrer par créateur"
-        >
-          <option>Tous les créateurs</option>
-          {brands.map((b) => (
-            <option key={b} value={b}>
-              {b}
-            </option>
-          ))}
-        </select>
+          onValueChange={setBrand}
+          options={[
+            { value: "Tous les créateurs", label: "Tous les créateurs" },
+            ...brands.map((b) => ({ value: b, label: b })),
+          ]}
+          label="Créateur"
+          ariaLabel="Filtrer par créateur"
+          triggerClassName="flex-1 min-w-[calc(50%-6px)] sm:flex-initial sm:min-w-[165px]"
+        />
 
-        <select
+        <SelectField
           value={category}
-          onChange={(e) => setCategory(e.target.value)}
-          aria-label="Filtrer par famille"
-        >
-          <option>Toutes les familles</option>
-          {["Homme", "Femme", "Mixte"].map((c) => (
-            <option key={c} value={c}>
-              {c}
-            </option>
-          ))}
-        </select>
+          onValueChange={setCategory}
+          options={CATEGORY_OPTIONS}
+          label="Famille"
+          ariaLabel="Filtrer par famille"
+          triggerClassName="flex-1 min-w-[calc(50%-6px)] sm:flex-initial sm:min-w-[165px]"
+        />
 
-        <select
+        <SelectField
           value={availability}
-          onChange={(e) => setAvailability(e.target.value)}
-          aria-label="Filtrer par disponibilité"
-        >
-          <option>Tous les parfums</option>
-          <option>Disponibles</option>
-          <option>Épuisés</option>
-        </select>
+          onValueChange={setAvailability}
+          options={AVAILABILITY_OPTIONS}
+          label="Disponibilité"
+          ariaLabel="Filtrer par disponibilité"
+          triggerClassName="flex-1 min-w-[calc(50%-6px)] sm:flex-initial sm:min-w-[155px]"
+        />
 
-        <select
+        <SelectField
           value={sort}
-          onChange={(e) => setSort(e.target.value)}
-          aria-label="Trier les parfums"
-        >
-          <option value="featured">Notre sélection</option>
-          <option value="asc">Prix croissant</option>
-          <option value="desc">Prix décroissant</option>
-        </select>
+          onValueChange={setSort}
+          options={SORT_OPTIONS}
+          label="Trier par"
+          ariaLabel="Trier les parfums"
+          triggerClassName="flex-1 min-w-[calc(50%-6px)] sm:flex-initial sm:min-w-[155px]"
+        />
       </div>
 
       <div className="catalog-count">

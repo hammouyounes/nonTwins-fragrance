@@ -25,6 +25,7 @@ import {
 import { createBrowserClient } from "@/lib/supabase/client"
 import { formatPrice } from "@/lib/products"
 import { toast } from "sonner"
+import { SelectField, type SelectOption } from "@/components/ui/select-field"
 
 export interface OrderItemRecord {
   id: string
@@ -116,6 +117,44 @@ const STATUS_CONFIG: Record<
   },
 }
 
+const ORDER_STATUS_OPTIONS: SelectOption[] = Object.entries(STATUS_CONFIG).map(
+  ([value, cfg]) => ({
+    value,
+    label: cfg.label,
+    dotClassName: `${cfg.bg} ${cfg.border}`,
+  })
+)
+
+const CREATE_ORDER_STATUS_OPTIONS: SelectOption[] = ORDER_STATUS_OPTIONS.filter(
+  (opt) => opt.value !== "cancelled"
+)
+
+const PAYMENT_STATUS_OPTIONS: SelectOption[] = [
+  { value: "paid", label: "Payée" },
+  { value: "unpaid", label: "Non payée" },
+]
+
+const PAYMENT_FILTER_OPTIONS: SelectOption[] = [
+  { value: "all", label: "Tous paiements" },
+  { value: "paid", label: "Payées" },
+  { value: "unpaid", label: "Non payées" },
+  { value: "refunded", label: "Remboursées" },
+]
+
+const DATE_FILTER_OPTIONS: SelectOption[] = [
+  { value: "all", label: "Toutes les dates" },
+  { value: "today", label: "Aujourd'hui" },
+  { value: "7d", label: "7 derniers jours" },
+  { value: "30d", label: "30 derniers jours" },
+]
+
+const SORT_OPTIONS: SelectOption[] = [
+  { value: "newest", label: "Plus récentes" },
+  { value: "oldest", label: "Plus anciennes" },
+  { value: "total_desc", label: "Montant décroissant" },
+  { value: "total_asc", label: "Montant croissant" },
+]
+
 export default function AdminOrdersPage() {
   const [orders, setOrders] = useState<OrderRecord[]>([])
   const [loading, setLoading] = useState(true)
@@ -124,6 +163,9 @@ export default function AdminOrdersPage() {
 
   const [searchQuery, setSearchQuery] = useState("")
   const [statusFilter, setStatusFilter] = useState("all")
+  const [paymentFilter, setPaymentFilter] = useState("all")
+  const [dateFilter, setDateFilter] = useState("all")
+  const [sortBy, setSortBy] = useState("newest")
   const [updatingId, setUpdatingId] = useState<string | null>(null)
   const [selectedOrder, setSelectedOrder] = useState<OrderRecord | null>(null)
 
@@ -548,9 +590,33 @@ export default function AdminOrdersPage() {
     }
   }
 
-  // Filtered orders list
+  const hasActiveFilters =
+    searchQuery.trim() !== "" ||
+    statusFilter !== "all" ||
+    paymentFilter !== "all" ||
+    dateFilter !== "all" ||
+    sortBy !== "newest"
+
+  const resetFilters = () => {
+    setSearchQuery("")
+    setStatusFilter("all")
+    setPaymentFilter("all")
+    setDateFilter("all")
+    setSortBy("newest")
+  }
+
+  // Filtered and sorted orders list
   const filteredOrders = useMemo(() => {
-    return orders.filter((order) => {
+    const now = new Date()
+    const startOfToday = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate()
+    ).getTime()
+    const sevenDaysAgo = now.getTime() - 7 * 24 * 60 * 60 * 1000
+    const thirtyDaysAgo = now.getTime() - 30 * 24 * 60 * 60 * 1000
+
+    const filtered = orders.filter((order) => {
       const query = searchQuery.toLowerCase().trim()
       const matchesSearch =
         !query ||
@@ -565,9 +631,37 @@ export default function AdminOrdersPage() {
       const matchesStatus =
         statusFilter === "all" || order.status === statusFilter
 
-      return matchesSearch && matchesStatus
+      const matchesPayment =
+        paymentFilter === "all" || order.payment_status === paymentFilter
+
+      let matchesDate = true
+      if (dateFilter !== "all") {
+        const createdMs = new Date(order.created_at).getTime()
+        if (dateFilter === "today") {
+          matchesDate = createdMs >= startOfToday
+        } else if (dateFilter === "7d") {
+          matchesDate = createdMs >= sevenDaysAgo
+        } else if (dateFilter === "30d") {
+          matchesDate = createdMs >= thirtyDaysAgo
+        }
+      }
+
+      return matchesSearch && matchesStatus && matchesPayment && matchesDate
     })
-  }, [orders, searchQuery, statusFilter])
+
+    return [...filtered].sort((a, b) => {
+      if (sortBy === "oldest") {
+        return new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+      }
+      if (sortBy === "total_desc") {
+        return (Number(b.total_price) || 0) - (Number(a.total_price) || 0)
+      }
+      if (sortBy === "total_asc") {
+        return (Number(a.total_price) || 0) - (Number(b.total_price) || 0)
+      }
+      return new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    })
+  }, [orders, searchQuery, statusFilter, paymentFilter, dateFilter, sortBy])
 
   // Statistics summaries
   const stats = useMemo(() => {
@@ -658,39 +752,87 @@ export default function AdminOrdersPage() {
         </div>
       </div>
 
-      {/* Toolbar: Search & Filter */}
-      <div className="bg-white rounded-xl border border-[#eae7e1] p-4 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 shadow-xs">
-        {/* Search */}
-        <div className="relative flex-1">
-          <Search
-            size={16}
-            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#99948a] pointer-events-none"
-          />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Rechercher par N° commande, client, téléphone, ville, parfum..."
-            className="w-full pl-10 pr-4 py-2 rounded-lg border border-[#dfddd7] bg-[#faf9f7] text-xs text-[#171716] placeholder:text-[#99948a] focus:outline-none focus:border-[#171716] focus:bg-white transition-all"
-          />
+      {/* Toolbar: Search & Filters */}
+      <div className="bg-white rounded-xl border border-[#eae7e1] p-4 space-y-3 shadow-xs">
+        <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+          {/* Search */}
+          <div className="relative flex-1">
+            <Search
+              size={16}
+              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#99948a] pointer-events-none"
+            />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Rechercher par N° commande, client, téléphone, ville, parfum..."
+              className="w-full h-9 pl-10 pr-4 py-2 rounded-lg border border-[#dfddd7] bg-[#faf9f7] text-xs text-[#171716] placeholder:text-[#99948a] focus:outline-none focus:border-[#171716] focus:bg-white transition-all"
+            />
+          </div>
+
+          {/* Filters & Sort */}
+          <div className="flex flex-wrap items-center gap-2">
+            <SelectField
+              value={statusFilter}
+              onValueChange={setStatusFilter}
+              options={[
+                { value: "all", label: `Tous les statuts (${orders.length})` },
+                { value: "new", label: "Nouvelles" },
+                { value: "confirmed", label: "Confirmées" },
+                { value: "preparing", label: "En préparation" },
+                { value: "shipped", label: "Expédiées" },
+                { value: "delivered", label: "Livrées" },
+                { value: "cancelled", label: "Annulées" },
+              ]}
+              label="Statut"
+              ariaLabel="Filtrer par statut"
+              triggerClassName="min-w-[160px]"
+            />
+
+            <SelectField
+              value={paymentFilter}
+              onValueChange={setPaymentFilter}
+              options={PAYMENT_FILTER_OPTIONS}
+              label="Paiement"
+              ariaLabel="Filtrer par paiement"
+              triggerClassName="min-w-[140px]"
+            />
+
+            <SelectField
+              value={dateFilter}
+              onValueChange={setDateFilter}
+              options={DATE_FILTER_OPTIONS}
+              label="Période"
+              ariaLabel="Filtrer par période"
+              triggerClassName="min-w-[145px]"
+            />
+
+            <SelectField
+              value={sortBy}
+              onValueChange={setSortBy}
+              options={SORT_OPTIONS}
+              label="Trier par"
+              ariaLabel="Trier les commandes"
+              triggerClassName="min-w-[155px]"
+            />
+          </div>
         </div>
 
-        {/* Filter by Status */}
-        <div className="flex items-center gap-2">
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="px-3 py-2 rounded-lg border border-[#dfddd7] bg-white text-xs text-[#171716] focus:outline-none focus:border-[#171716] cursor-pointer"
-          >
-            <option value="all">Tous les statuts ({orders.length})</option>
-            <option value="new">Nouvelles</option>
-            <option value="confirmed">Confirmées</option>
-            <option value="preparing">En préparation</option>
-            <option value="shipped">Expédiées</option>
-            <option value="delivered">Livrées</option>
-            <option value="cancelled">Annulées</option>
-          </select>
-        </div>
+        {hasActiveFilters && (
+          <div className="flex items-center justify-between pt-2 border-t border-[#f2f0eb] text-[11px] text-[#706e68]">
+            <span>
+              Affichage de <strong className="text-[#171716]">{filteredOrders.length}</strong> sur{" "}
+              <strong className="text-[#171716]">{orders.length}</strong> commande(s)
+            </span>
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="text-[#a78e6e] hover:text-[#171716] font-medium flex items-center gap-1 cursor-pointer"
+            >
+              <X size={13} /> Réinitialiser les filtres
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Error State */}
@@ -853,30 +995,25 @@ export default function AdminOrdersPage() {
 
                       {/* Status Selector */}
                       <td className="py-3.5 px-4">
-                        <div className="relative inline-block">
-                          <select
+                        <div className="relative inline-flex items-center gap-1.5">
+                          <SelectField
                             disabled={isUpdating}
+                            size="sm"
                             value={order.status}
-                            onChange={(e) =>
-                              handleUpdateStatus(order.id, e.target.value)
+                            onValueChange={(value) =>
+                              handleUpdateStatus(order.id, value)
                             }
-                            className={`px-2.5 py-1 rounded-full text-[10px] font-semibold uppercase tracking-wider border cursor-pointer focus:outline-none transition-all ${
-                              statusStyle.bg
-                            } ${statusStyle.text} ${statusStyle.border} ${
+                            options={ORDER_STATUS_OPTIONS}
+                            label="Statut"
+                            ariaLabel={`Statut de ${order.order_number}`}
+                            triggerClassName={`min-w-[140px] ${
                               isUpdating ? "opacity-50 pointer-events-none" : ""
                             }`}
-                          >
-                            <option value="new">Nouvelle</option>
-                            <option value="confirmed">Confirmée</option>
-                            <option value="preparing">En préparation</option>
-                            <option value="shipped">Expédiée</option>
-                            <option value="delivered">Livrée</option>
-                            <option value="cancelled">Annulée</option>
-                          </select>
+                          />
                           {isUpdating && (
                             <Loader2
                               size={12}
-                              className="animate-spin absolute right-2 top-1/2 -translate-y-1/2 text-[#171716]"
+                              className="animate-spin text-[#171716] shrink-0"
                             />
                           )}
                         </div>
@@ -1116,31 +1253,26 @@ export default function AdminOrdersPage() {
                   <label className="block text-xs font-medium text-[#403e39]">
                     Statut
                   </label>
-                  <select
+                  <SelectField
                     value={newStatus}
-                    onChange={(e) => setNewStatus(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-[#dfddd7] bg-white text-xs text-[#171716] focus:outline-none focus:border-[#171716]"
-                  >
-                    <option value="new">Nouvelle</option>
-                    <option value="confirmed">Confirmée</option>
-                    <option value="preparing">En préparation</option>
-                    <option value="shipped">Expédiée</option>
-                    <option value="delivered">Livrée</option>
-                  </select>
+                    onValueChange={setNewStatus}
+                    options={CREATE_ORDER_STATUS_OPTIONS}
+                    label="Statut"
+                    triggerClassName="w-full"
+                  />
                 </div>
 
                 <div className="space-y-1">
                   <label className="block text-xs font-medium text-[#403e39]">
                     Paiement
                   </label>
-                  <select
+                  <SelectField
                     value={newPaymentStatus}
-                    onChange={(e) => setNewPaymentStatus(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-[#dfddd7] bg-white text-xs text-[#171716] focus:outline-none focus:border-[#171716]"
-                  >
-                    <option value="paid">Payée</option>
-                    <option value="unpaid">Non payée</option>
-                  </select>
+                    onValueChange={setNewPaymentStatus}
+                    options={PAYMENT_STATUS_OPTIONS}
+                    label="Paiement"
+                    triggerClassName="w-full"
+                  />
                 </div>
 
                 <div className="space-y-1">
@@ -1153,7 +1285,7 @@ export default function AdminOrdersPage() {
                     step="1"
                     value={newDiscount}
                     onChange={(e) => setNewDiscount(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-[#dfddd7] bg-white text-xs text-[#171716] focus:outline-none focus:border-[#171716]"
+                    className="w-full h-9 px-3 py-2 rounded-lg border border-[#dfddd7] bg-white text-xs text-[#171716] focus:outline-none focus:border-[#171716]"
                   />
                 </div>
               </div>
@@ -1185,42 +1317,52 @@ export default function AdminOrdersPage() {
                         (p) => p.id === item.product_id
                       )
                       const variants = prod?.product_variants || []
+                      const productOptions: SelectOption[] = catalogProducts.map(
+                        (p) => ({
+                          value: p.id,
+                          label: p.name,
+                        })
+                      )
+                      const variantOptions: SelectOption[] = variants.map((v) => ({
+                        value: v.id,
+                        label: `${v.size_ml} ml — ${formatPrice(v.price)}`,
+                      }))
                       return (
                         <div
                           key={index}
                           className="grid grid-cols-12 gap-2 items-center p-2.5 rounded-xl bg-[#faf9f7] border border-[#eae7e1]"
                         >
-                          <select
-                            value={item.product_id}
-                            onChange={(e) =>
-                              handleUpdateDraftItem(index, {
-                                product_id: e.target.value,
-                              })
-                            }
-                            className="col-span-5 px-2.5 py-1.5 rounded-lg border border-[#dfddd7] bg-white text-xs text-[#171716]"
-                          >
-                            {catalogProducts.map((p) => (
-                              <option key={p.id} value={p.id}>
-                                {p.name}
-                              </option>
-                            ))}
-                          </select>
+                          <div className="col-span-5">
+                            <SelectField
+                              size="sm"
+                              value={item.product_id}
+                              onValueChange={(value) =>
+                                handleUpdateDraftItem(index, {
+                                  product_id: value,
+                                })
+                              }
+                              options={productOptions}
+                              label="Parfum"
+                              placeholder="Choisir un parfum"
+                              triggerClassName="w-full"
+                            />
+                          </div>
 
-                          <select
-                            value={item.variant_id}
-                            onChange={(e) =>
-                              handleUpdateDraftItem(index, {
-                                variant_id: e.target.value,
-                              })
-                            }
-                            className="col-span-4 px-2.5 py-1.5 rounded-lg border border-[#dfddd7] bg-white text-xs text-[#171716]"
-                          >
-                            {variants.map((v) => (
-                              <option key={v.id} value={v.id}>
-                                {v.size_ml} ml — {formatPrice(v.price)}
-                              </option>
-                            ))}
-                          </select>
+                          <div className="col-span-4">
+                            <SelectField
+                              size="sm"
+                              value={item.variant_id}
+                              onValueChange={(value) =>
+                                handleUpdateDraftItem(index, {
+                                  variant_id: value,
+                                })
+                              }
+                              options={variantOptions}
+                              label="Format"
+                              placeholder="Format"
+                              triggerClassName="w-full"
+                            />
+                          </div>
 
                           <input
                             type="number"
@@ -1235,7 +1377,7 @@ export default function AdminOrdersPage() {
                                 ),
                               })
                             }
-                            className="col-span-2 px-2 py-1.5 rounded-lg border border-[#dfddd7] bg-white text-xs text-center text-[#171716]"
+                            className="col-span-2 h-8 px-2 py-1.5 rounded-lg border border-[#dfddd7] bg-white text-xs text-center text-[#171716]"
                           />
 
                           <button
@@ -1365,18 +1507,13 @@ export default function AdminOrdersPage() {
                   <label className="block text-xs font-medium text-[#403e39]">
                     Statut
                   </label>
-                  <select
+                  <SelectField
                     value={editStatus}
-                    onChange={(e) => setEditStatus(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-[#dfddd7] bg-white text-xs text-[#171716] focus:outline-none focus:border-[#171716]"
-                  >
-                    <option value="new">Nouvelle</option>
-                    <option value="confirmed">Confirmée</option>
-                    <option value="preparing">En préparation</option>
-                    <option value="shipped">Expédiée</option>
-                    <option value="delivered">Livrée</option>
-                    <option value="cancelled">Annulée</option>
-                  </select>
+                    onValueChange={setEditStatus}
+                    options={ORDER_STATUS_OPTIONS}
+                    label="Statut"
+                    triggerClassName="w-full"
+                  />
                 </div>
 
                 <div className="space-y-1">
