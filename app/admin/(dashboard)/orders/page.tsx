@@ -40,7 +40,6 @@ export interface OrderRecord {
   customer_name: string
   customer_phone: string
   delivery_address: string
-  customer_notes?: string | null
   subtotal: number
   discount_total: number
   total_price: number
@@ -452,16 +451,9 @@ export default function AdminOrdersPage() {
 
                       {/* Delivery Address */}
                       <td className="py-3.5 px-4 max-w-xs">
-                        <div className="space-y-0.5">
-                          <p className="text-[11px] text-[#403e39] leading-relaxed truncate" title={order.delivery_address}>
-                            {order.delivery_address}
-                          </p>
-                          {order.customer_notes && (
-                            <p className="text-[10px] text-[#8c8982] italic truncate" title={`Note: ${order.customer_notes}`}>
-                              « {order.customer_notes} »
-                            </p>
-                          )}
-                        </div>
+                        <p className="text-[11px] text-[#403e39] leading-relaxed truncate" title={order.delivery_address}>
+                          {order.delivery_address}
+                        </p>
                       </td>
 
                       {/* Order Items */}
@@ -601,12 +593,6 @@ export default function AdminOrdersPage() {
                 </p>
               </div>
             </div>
-
-            {selectedOrder.customer_notes && (
-              <div className="p-3 bg-[#faf6ee] rounded-lg border border-[#f0e8d5] text-xs text-[#8a7250]">
-                <strong>Note du client :</strong> {selectedOrder.customer_notes}
-              </div>
-            )}
 
             {/* Articles List */}
             <div className="space-y-2">

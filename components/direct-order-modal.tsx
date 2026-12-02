@@ -6,7 +6,6 @@ import {
   X,
   ShoppingBag,
   CheckCircle2,
-  Truck,
   ShieldCheck,
   Loader2,
   AlertCircle,
@@ -38,7 +37,6 @@ export function DirectOrderModal({
   const [name, setName] = useState("")
   const [phone, setPhone] = useState("")
   const [address, setAddress] = useState("")
-  const [notes, setNotes] = useState("")
   const [website, setWebsite] = useState("")
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -110,7 +108,6 @@ export function DirectOrderModal({
           customer_name: name.trim(),
           customer_phone: phone.trim(),
           delivery_address: address.trim(),
-          customer_notes: notes.trim() || null,
           website,
           items: payloadItems,
         }),
@@ -145,7 +142,6 @@ export function DirectOrderModal({
     setName("")
     setPhone("")
     setAddress("")
-    setNotes("")
     setWebsite("")
     setError(null)
     setCompletedOrder(null)
@@ -159,10 +155,7 @@ export function DirectOrderModal({
         {/* Header */}
         <div className="px-6 pt-6 pb-4 border-b border-[#f2f0eb] flex items-start justify-between">
           <div>
-            <span className="text-[10px] uppercase font-semibold tracking-[0.2em] text-[#a78e6e]">
-              Commande Directe
-            </span>
-            <h2 className="font-serif text-xl sm:text-2xl font-normal text-[#171716] mt-0.5">
+            <h2 className="font-serif text-xl sm:text-2xl font-normal text-[#171716]">
               {completedOrder ? "Commande Enregistrée" : "Finaliser votre commande"}
             </h2>
             {!completedOrder && (
@@ -364,32 +357,6 @@ export function DirectOrderModal({
                   placeholder="Ex: Casablanca, Quartier Gauthier, Rue Ahmed El Mokri, Résidence Les Fleurs, Appt 12"
                   className="w-full px-3.5 py-2.5 rounded-lg border border-[#dfddd7] bg-white text-xs text-[#171716] placeholder:text-[#a8a59d] focus:outline-none focus:border-[#171716] focus:ring-1 focus:ring-[#171716] transition-all resize-none"
                 />
-              </div>
-
-              <div className="space-y-1">
-                <label className="block text-xs font-medium text-[#403e39]">
-                  Instructions particulières{" "}
-                  <span className="text-[#8c8982] text-[10px] font-normal">(Optionnel)</span>
-                </label>
-                <input
-                  type="text"
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Ex: Livrer de préférence l'après-midi, sonner à l'interphone 3B..."
-                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#dfddd7] bg-white text-xs text-[#171716] placeholder:text-[#a8a59d] focus:outline-none focus:border-[#171716] focus:ring-1 focus:ring-[#171716] transition-all"
-                />
-              </div>
-            </div>
-
-            {/* Reassurances */}
-            <div className="grid grid-cols-2 gap-2.5 pt-1 text-[11px] text-[#706e68]">
-              <div className="flex items-center gap-1.5 p-2 rounded-lg bg-[#faf9f7] border border-[#f0ede6]">
-                <Truck size={14} className="text-[#a78e6e] shrink-0" />
-                <span>Livraison partout au Maroc</span>
-              </div>
-              <div className="flex items-center gap-1.5 p-2 rounded-lg bg-[#faf9f7] border border-[#f0ede6]">
-                <ShieldCheck size={14} className="text-[#059669] shrink-0" />
-                <span>Paiement à la livraison</span>
               </div>
             </div>
 

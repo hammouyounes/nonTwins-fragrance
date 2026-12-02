@@ -343,10 +343,6 @@ export async function POST(request: NextRequest) {
       typeof body.customer_phone === "string" ? body.customer_phone.trim() : ""
     const deliveryAddress =
       typeof body.delivery_address === "string" ? body.delivery_address.trim() : ""
-    const customerNotes =
-      typeof body.customer_notes === "string" && body.customer_notes.trim().length > 0
-        ? body.customer_notes.trim()
-        : null
 
     if (customerName.length < 2 || customerName.length > 100) {
       return NextResponse.json(
@@ -375,13 +371,6 @@ export async function POST(request: NextRequest) {
           error:
             "Veuillez renseigner une adresse de livraison complète (5 à 300 caractères).",
         },
-        { status: 400 }
-      )
-    }
-
-    if (customerNotes && customerNotes.length > 500) {
-      return NextResponse.json(
-        { error: "Les instructions de livraison ne doivent pas dépasser 500 caractères." },
         { status: 400 }
       )
     }
@@ -474,7 +463,6 @@ export async function POST(request: NextRequest) {
         p_customer_name: customerName,
         p_customer_phone: customerPhone,
         p_delivery_address: deliveryAddress,
-        p_customer_notes: customerNotes,
         p_items: validatedItems,
       }
     )

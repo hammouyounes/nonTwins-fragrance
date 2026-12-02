@@ -53,11 +53,12 @@ GRANT ALL ON TABLE public.order_idempotency_keys TO service_role;
 -- ============================================================================
 -- 3. Update create_secure_order to enqueue outbox record in the same transaction
 -- ============================================================================
+DROP FUNCTION IF EXISTS public.create_secure_order(text, text, text, text, jsonb);
+
 CREATE OR REPLACE FUNCTION public.create_secure_order(
   p_customer_name text,
   p_customer_phone text,
   p_delivery_address text,
-  p_customer_notes text,
   p_items jsonb
 )
 RETURNS jsonb
@@ -212,7 +213,6 @@ BEGIN
     customer_name,
     customer_phone,
     delivery_address,
-    customer_notes,
     subtotal,
     discount_total,
     total_price,
@@ -223,7 +223,6 @@ BEGIN
     btrim(p_customer_name),
     btrim(p_customer_phone),
     btrim(p_delivery_address),
-    NULLIF(btrim(COALESCE(p_customer_notes, '')), ''),
     v_order_subtotal,
     v_discount_total,
     v_total_price,
@@ -317,8 +316,8 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.create_secure_order(text, text, text, text, jsonb) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.create_secure_order(text, text, text, text, jsonb) TO service_role;
+REVOKE ALL ON FUNCTION public.create_secure_order(text, text, text, jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.create_secure_order(text, text, text, jsonb) TO service_role;
 
 -- ============================================================================
 -- 4. Atomic claim RPC for multi-instance workers (SKIP LOCKED + stale recovery)
