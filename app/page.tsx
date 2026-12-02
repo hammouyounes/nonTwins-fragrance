@@ -66,6 +66,12 @@ export default async function HomePage() {
             <span>Au-delà des étiquettes</span>
             <ArrowUpRight />
           </Link>
+          <Link href="/parfums?categorie=Packs">
+            <span>04</span>
+            <span>Packs</span>
+            <span>Des duos &amp; coffrets exclusifs</span>
+            <ArrowUpRight />
+          </Link>
         </div>
       </section>
       <section className="story" id="histoire">

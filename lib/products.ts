@@ -6,12 +6,21 @@ export type SizeOption = {
   available: boolean
 }
 
+export type PackItemInfo = {
+  productId: string
+  productName: string
+  brand?: string
+  sizeMl: number
+  quantity: number
+  available: boolean
+}
+
 export type Product = {
   id: string
   slug: string
   name: string
   brand: string
-  category: "Homme" | "Femme" | "Mixte" | string
+  category: "Homme" | "Femme" | "Mixte" | "Packs" | string
   description: string
   image: string
   notes?: { top?: string; heart?: string; base?: string }
@@ -21,6 +30,7 @@ export type Product = {
   isActive?: boolean
   productType?: string
   fragranceFamily?: string
+  packItems?: PackItemInfo[]
 }
 
 export const formatPrice = (price: number) => `${price} DH`
@@ -29,7 +39,10 @@ export const formatPrice = (price: number) => `${price} DH`
  * Maps a relational Supabase products row (with product_variants and product_images)
  * to the application Product model.
  */
-export function mapDbProductToProduct(row: any): Product {
+export function mapDbProductToProduct(
+  row: any,
+  packItemsMap?: Map<string, PackItemInfo[]>
+): Product {
   // Sort variants by size_ml ascending
   const rawVariants = Array.isArray(row.product_variants)
     ? row.product_variants
@@ -39,13 +52,21 @@ export function mapDbProductToProduct(row: any): Product {
     (a: any, b: any) => (a.size_ml || 0) - (b.size_ml || 0)
   )
 
+  const packItems =
+    packItemsMap instanceof Map
+      ? packItemsMap.get(String(row.id))
+      : undefined
+  const allPackComponentsAvailable =
+    !packItems || packItems.length === 0 || packItems.every((pi) => pi.available)
+
   const sizes: SizeOption[] = sortedVariants.map((v: any) => ({
     variantId: v.id ? String(v.id) : undefined,
     size: `${v.size_ml} ML`,
     sizeMl: Number(v.size_ml) || undefined,
     price: Number(v.price) || 0,
     available: Boolean(
-      v.is_available === true &&
+      allPackComponentsAvailable &&
+        v.is_available === true &&
         (v.stock_quantity === undefined || v.stock_quantity > 0)
     ),
   }))
@@ -69,6 +90,12 @@ export function mapDbProductToProduct(row: any): Product {
   // Standardize category
   let categoryName = row.category || "Mixte"
   if (
+    row.product_type === "pack" ||
+    (typeof row.category === "string" &&
+      row.category.toLowerCase().trim() === "packs")
+  ) {
+    categoryName = "Packs"
+  } else if (
     row.gender === "men" &&
     (!row.category || row.category.toLowerCase().includes("men"))
   ) {
@@ -104,7 +131,62 @@ export function mapDbProductToProduct(row: any): Product {
     isActive: Boolean(row.is_active),
     productType: row.product_type,
     fragranceFamily: row.fragrance_family,
+    ...(packItems && packItems.length > 0 ? { packItems } : {}),
   }
+}
+
+async function fetchPackItemsMap(
+  supabaseUrl: string,
+  supabaseKey: string,
+  packProductIds: string[]
+): Promise<Map<string, PackItemInfo[]>> {
+  const map = new Map<string, PackItemInfo[]>()
+  if (packProductIds.length === 0) return map
+
+  try {
+    const idsFilter = packProductIds.map((id) => encodeURIComponent(id)).join(",")
+    const res = await fetch(
+      `${supabaseUrl}/rest/v1/pack_items?pack_product_id=in.(${idsFilter})&select=pack_product_id,quantity,product_variants(id,size_ml,is_available,stock_quantity,products(id,name,brand,is_active))`,
+      {
+        headers: {
+          apikey: supabaseKey,
+          Authorization: `Bearer ${supabaseKey}`,
+        },
+        cache: "no-store",
+      }
+    )
+    if (!res.ok) return map
+    const rows = await res.json()
+    if (!Array.isArray(rows)) return map
+
+    for (const r of rows) {
+      const packId = String(r.pack_product_id)
+      const variant = r.product_variants
+      const prod = variant?.products
+      const qty = Math.max(1, Number(r.quantity) || 1)
+      const isCompAvailable = Boolean(
+        variant &&
+          prod &&
+          prod.is_active !== false &&
+          variant.is_available === true &&
+          (variant.stock_quantity === undefined || variant.stock_quantity >= qty)
+      )
+      const existing = map.get(packId) || []
+      existing.push({
+        productId: prod?.id ? String(prod.id) : "",
+        productName: prod?.name ? String(prod.name) : "Parfum indisponible",
+        brand: prod?.brand ? String(prod.brand) : undefined,
+        sizeMl: Number(variant?.size_ml) || 0,
+        quantity: qty,
+        available: isCompAvailable,
+      })
+      map.set(packId, existing)
+    }
+  } catch {
+    // Gracefully ignore if pack_items table is not yet migrated
+  }
+
+  return map
 }
 
 /**
@@ -160,7 +242,32 @@ export async function getProductsFromDB(options?: {
         ? data.filter((p: any) => p.is_active === true)
         : data
 
-    return filtered.map(mapDbProductToProduct)
+    const packIds = filtered
+      .filter(
+        (p: any) =>
+          p.product_type === "pack" ||
+          (typeof p.category === "string" &&
+            p.category.toLowerCase().trim() === "packs")
+      )
+      .map((p: any) => String(p.id))
+
+    const packItemsMap = await fetchPackItemsMap(supabaseUrl, supabaseKey, packIds)
+
+    const mapped = filtered.map((row: any) =>
+      mapDbProductToProduct(row, packItemsMap)
+    )
+
+    // Hide packs on the storefront if any component perfume is out of stock / inactive
+    if (options?.onlyActive !== false) {
+      return mapped.filter(
+        (p: Product) =>
+          !p.packItems ||
+          p.packItems.length === 0 ||
+          p.packItems.every((pi) => pi.available)
+      )
+    }
+
+    return mapped
   } catch (err) {
     console.error("Error in getProductsFromDB:", err)
     return products.filter(
@@ -223,7 +330,27 @@ export async function getProductBySlugFromDB(
       return null
     }
 
-    return mapDbProductToProduct(row)
+    const isPack =
+      row.product_type === "pack" ||
+      (typeof row.category === "string" &&
+        row.category.toLowerCase().trim() === "packs")
+
+    const packItemsMap = isPack
+      ? await fetchPackItemsMap(supabaseUrl, supabaseKey, [String(row.id)])
+      : undefined
+
+    const mapped = mapDbProductToProduct(row, packItemsMap)
+
+    if (
+      options?.onlyActive !== false &&
+      mapped.packItems &&
+      mapped.packItems.length > 0 &&
+      mapped.packItems.some((pi) => !pi.available)
+    ) {
+      return null
+    }
+
+    return mapped
   } catch (err) {
     console.error(`Error in getProductBySlugFromDB('${slug}'):`, err)
     const p = getProduct(slug)

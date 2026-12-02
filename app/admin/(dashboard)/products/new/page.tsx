@@ -19,6 +19,7 @@ import {
 } from "lucide-react"
 import { createBrowserClient } from "@/lib/supabase/client"
 import { toast } from "sonner"
+import { PackBuilder, type PackComponentDraft } from "@/components/admin/pack-builder"
 
 interface VariantInput {
   size_ml: number | ""
@@ -59,9 +60,12 @@ export default function AddProductPage() {
   const [description, setDescription] = useState("")
 
   // Classification & status
-  const [productType, setProductType] = useState<"decant" | "perfume_complet">("decant")
+  const [productType, setProductType] = useState<"decant" | "perfume_complet" | "pack">("decant")
   const [gender, setGender] = useState<"men" | "women" | "both">("both")
   const [category, setCategory] = useState("Mixte")
+  const [packItems, setPackItems] = useState<PackComponentDraft[]>([])
+  const [packPrice, setPackPrice] = useState<number | "">("")
+  const [packTotalMl, setPackTotalMl] = useState<number>(20)
   const [fragranceFamily, setFragranceFamily] = useState("")
   const [isActive, setIsActive] = useState(true)
   const [isFeatured, setIsFeatured] = useState(false)
@@ -270,45 +274,60 @@ export default function AddProductPage() {
       return
     }
 
-    if (variants.length === 0) {
-      const msg = "Veuillez renseigner au moins une variante (format / prix)."
-      setError(msg)
-      toast.error(msg)
-      return
-    }
+    if (productType === "pack") {
+      if (packItems.length === 0) {
+        const msg = "Veuillez ajouter au moins un parfum dans le contenu du pack."
+        setError(msg)
+        toast.error(msg)
+        return
+      }
+      if (packPrice === "" || Number(packPrice) <= 0 || isNaN(Number(packPrice))) {
+        const msg = "Veuillez saisir un prix valide pour le pack (supérieur à 0 DH)."
+        setError(msg)
+        toast.error(msg)
+        return
+      }
+    } else {
+      if (variants.length === 0) {
+        const msg = "Veuillez renseigner au moins une variante (format / prix)."
+        setError(msg)
+        toast.error(msg)
+        return
+      }
 
-    // Validate variants constraints
-    const sizesSet = new Set<number>()
-    for (const v of variants) {
-      const size = Number(v.size_ml)
-      const price = Number(v.price)
-      const stock = Number(v.stock_quantity)
+      // Validate variants constraints
+      const sizesSet = new Set<number>()
+      for (const v of variants) {
+        const size = Number(v.size_ml)
+        const price = Number(v.price)
+        const stock = Number(v.stock_quantity)
 
-      if (!size || size <= 0 || !Number.isInteger(size)) {
-        const msg = "Chaque taille doit être un nombre entier positif en ml (ex: 10, 20)."
-        setError(msg)
-        toast.error(msg)
-        return
+        if (!size || size <= 0 || !Number.isInteger(size)) {
+          const msg = "Chaque taille doit être un nombre entier positif en ml (ex: 10, 20)."
+          setError(msg)
+          toast.error(msg)
+          return
+        }
+        if (price < 0 || isNaN(price)) {
+          const msg = "Le prix ne peut pas être négatif."
+          setError(msg)
+          toast.error(msg)
+          return
+        }
+        if (stock < 0 || !Number.isInteger(stock) || isNaN(stock)) {
+          const msg = "Le stock doit être un nombre entier supérieur ou égal à 0."
+          setError(msg)
+          toast.error(msg)
+          return
+        }
+        if (sizesSet.has(size)) {
+          const msg = `Format dupliqué : vous avez défini plusieurs variantes de ${size} ml pour ce parfum.`
+          setError(msg)
+          toast.error(msg)
+          return
+        }
+        sizesSet.add(size)
       }
-      if (price < 0 || isNaN(price)) {
-        const msg = "Le prix ne peut pas être négatif."
-        setError(msg)
-        toast.error(msg)
-        return
-      }
-      if (stock < 0 || !Number.isInteger(stock) || isNaN(stock)) {
-        const msg = "Le stock doit être un nombre entier supérieur ou égal à 0."
-        setError(msg)
-        toast.error(msg)
-        return
-      }
-      if (sizesSet.has(size)) {
-        const msg = `Format dupliqué : vous avez défini plusieurs variantes de ${size} ml pour ce parfum.`
-        setError(msg)
-        toast.error(msg)
-        return
-      }
-      sizesSet.add(size)
     }
 
     // Filter valid images
@@ -369,13 +388,24 @@ export default function AddProductPage() {
       createdProductId = productData.id
 
       // 4. Save Variants with product_id
-      const variantsPayload = variants.map((v) => ({
-        product_id: createdProductId,
-        size_ml: Number(v.size_ml),
-        price: Number(v.price),
-        stock_quantity: Number(v.stock_quantity),
-        is_available: Boolean(v.is_available),
-      }))
+      const variantsPayload =
+        productType === "pack"
+          ? [
+              {
+                product_id: createdProductId,
+                size_ml: Math.max(1, packTotalMl || 20),
+                price: Number(packPrice),
+                stock_quantity: 9999,
+                is_available: true,
+              },
+            ]
+          : variants.map((v) => ({
+              product_id: createdProductId,
+              size_ml: Number(v.size_ml),
+              price: Number(v.price),
+              stock_quantity: Number(v.stock_quantity),
+              is_available: Boolean(v.is_available),
+            }))
 
       const { error: variantsError } = await supabase
         .from("product_variants")
@@ -383,6 +413,25 @@ export default function AddProductPage() {
 
       if (variantsError) {
         throw new Error(`Erreur lors de l'enregistrement des variantes: ${variantsError.message}`)
+      }
+
+      // 4b. Save Pack Items if this product is a bundle pack
+      if (productType === "pack") {
+        if (packItems.length === 0) {
+          throw new Error("Veuillez ajouter au moins un parfum dans le contenu du pack.")
+        }
+        const packPayload = packItems.map((pi) => ({
+          pack_product_id: createdProductId,
+          component_variant_id: pi.component_variant_id,
+          quantity: pi.quantity,
+        }))
+        const { error: packErr } = await supabase
+          .from("pack_items")
+          .insert(packPayload)
+
+        if (packErr) {
+          throw new Error(`Erreur lors de l'enregistrement du pack: ${packErr.message}`)
+        }
       }
 
       // 5. Save Images if any provided
@@ -583,11 +632,20 @@ export default function AddProductPage() {
               </label>
               <select
                 value={productType}
-                onChange={(e) => setProductType(e.target.value as "decant" | "perfume_complet")}
+                onChange={(e) => {
+                  const nextType = e.target.value as "decant" | "perfume_complet" | "pack"
+                  setProductType(nextType)
+                  if (nextType === "pack") {
+                    setCategory("Packs")
+                  } else if (category === "Packs") {
+                    setCategory("Mixte")
+                  }
+                }}
                 className="w-full px-3 py-2.5 rounded-lg border border-[#dfddd7] bg-white text-xs text-[#171716] focus:outline-none focus:border-[#171716]"
               >
                 <option value="decant">Décant (Échantillon / Format découverte)</option>
                 <option value="perfume_complet">Flacon Complet (Bouteille d&apos;origine)</option>
+                <option value="pack">Pack (Coffret / Duo de parfums)</option>
               </select>
             </div>
 
@@ -675,7 +733,18 @@ export default function AddProductPage() {
           </div>
         </section>
 
+        {productType === "pack" && (
+          <PackBuilder
+            items={packItems}
+            onChange={setPackItems}
+            packPrice={packPrice}
+            onPackPriceChange={setPackPrice}
+            onTotalMlChange={setPackTotalMl}
+          />
+        )}
+
         {/* SECTION 3: Variantes & Tarification */}
+        {productType !== "pack" && (
         <section className="bg-white rounded-xl border border-[#eae7e1] p-6 lg:p-8 space-y-6 shadow-sm">
           <div className="flex items-center justify-between pb-4 border-b border-[#f2f0eb]">
             <div className="flex items-center gap-2.5">
@@ -818,6 +887,7 @@ export default function AddProductPage() {
             ))}
           </div>
         </section>
+        )}
 
         {/* SECTION 4: Galerie d'Images & Téléversement */}
         <section className="bg-white rounded-xl border border-[#eae7e1] p-6 lg:p-8 space-y-6 shadow-sm">

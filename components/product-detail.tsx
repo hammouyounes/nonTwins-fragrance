@@ -65,28 +65,52 @@ export function ProductDetail({ product }: { product: Product }) {
           )}
 
           <p className="detail-description">{product.description}</p>
+          {product.packItems && product.packItems.length > 0 && (
+            <div className="mt-4 p-4 rounded-xl bg-[#faf9f7] border border-[#eae7e1] space-y-2">
+              <span className="text-[11px] uppercase tracking-[0.14em] font-semibold text-[#8c806f] block">
+                Inclus dans ce pack
+              </span>
+              <ul className="space-y-1.5 text-xs text-[#171716]">
+                {product.packItems.map((pi, idx) => (
+                  <li key={`${pi.productId}-${idx}`} className="flex items-center justify-between gap-2">
+                    <span>
+                      • <strong>{pi.productName}</strong>
+                      {pi.brand ? <span className="text-[#777672]"> ({pi.brand})</span> : null}
+                    </span>
+                    <span className="text-[#706e68] font-medium shrink-0">
+                      {pi.sizeMl} ML × {pi.quantity}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <div className="detail-divider" />
-          <div className="detail-label">
-            <span>Choisissez votre format</span>
-            <span className="detail-help">Décant authentique</span>
-          </div>
-          <div className="size-options">
-            {product.sizes.map((item) => (
-              <button
-                key={item.size}
-                disabled={!item.available}
-                onClick={() => setSize(item.size)}
-                className={`size-option ${size === item.size ? "selected" : ""} ${
-                  !item.available ? "unavailable" : ""
-                }`}
-                aria-pressed={size === item.size}
-              >
-                <span>{item.size}</span>
-                <strong>{formatPrice(item.price)}</strong>
-                {!item.available && <small>Épuisé</small>}
-              </button>
-            ))}
-          </div>
+          {!(product.productType === "pack" || product.category === "Packs") && (
+            <>
+              <div className="detail-label">
+                <span>Choisissez votre format</span>
+                <span className="detail-help">Décant authentique</span>
+              </div>
+              <div className="size-options">
+                {product.sizes.map((item) => (
+                  <button
+                    key={item.size}
+                    disabled={!item.available}
+                    onClick={() => setSize(item.size)}
+                    className={`size-option ${size === item.size ? "selected" : ""} ${
+                      !item.available ? "unavailable" : ""
+                    }`}
+                    aria-pressed={size === item.size}
+                  >
+                    <span>{item.size}</span>
+                    <strong>{formatPrice(item.price)}</strong>
+                    {!item.available && <small>Épuisé</small>}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
           <div className="purchase-row">
             <div className="quantity-control" aria-label="Quantité">
               <button

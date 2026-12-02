@@ -12,6 +12,7 @@ const CATEGORY_OPTIONS: SelectOption[] = [
   { value: "Homme", label: "Homme" },
   { value: "Femme", label: "Femme" },
   { value: "Mixte", label: "Mixte" },
+  { value: "Packs", label: "Packs" },
 ]
 
 const AVAILABILITY_OPTIONS: SelectOption[] = [

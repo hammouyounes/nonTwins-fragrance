@@ -19,6 +19,7 @@ import {
 } from "lucide-react"
 import { createBrowserClient } from "@/lib/supabase/client"
 import { toast } from "sonner"
+import { PackBuilder, type PackComponentDraft } from "@/components/admin/pack-builder"
 
 interface VariantInput {
   id?: string
@@ -71,9 +72,12 @@ export default function EditProductPage() {
   const [description, setDescription] = useState("")
 
   // Classification & status
-  const [productType, setProductType] = useState<"decant" | "perfume_complet">("decant")
+  const [productType, setProductType] = useState<"decant" | "perfume_complet" | "pack">("decant")
   const [gender, setGender] = useState<"men" | "women" | "both">("both")
   const [category, setCategory] = useState("Mixte")
+  const [packItems, setPackItems] = useState<PackComponentDraft[]>([])
+  const [packPrice, setPackPrice] = useState<number | "">("")
+  const [packTotalMl, setPackTotalMl] = useState<number>(20)
   const [fragranceFamily, setFragranceFamily] = useState("")
   const [isActive, setIsActive] = useState(true)
   const [isFeatured, setIsFeatured] = useState(false)
@@ -137,6 +141,21 @@ export default function EditProductPage() {
         setIsActive(Boolean(data.is_active))
         setIsFeatured(Boolean(data.is_featured))
 
+        if (data.product_type === "pack" || data.category === "Packs") {
+          const { data: existingPackItems } = await supabase
+            .from("pack_items")
+            .select("component_variant_id, quantity")
+            .eq("pack_product_id", productId)
+          if (Array.isArray(existingPackItems)) {
+            setPackItems(
+              existingPackItems.map((pi: any) => ({
+                component_variant_id: String(pi.component_variant_id),
+                quantity: Math.max(1, Number(pi.quantity) || 1),
+              }))
+            )
+          }
+        }
+
         // Variants
         const loadedVariants: VariantInput[] = (data.product_variants || [])
           .sort((a: any, b: any) => a.size_ml - b.size_ml)
@@ -154,6 +173,9 @@ export default function EditProductPage() {
             : [{ size_ml: 10, price: 80, stock_quantity: 25, is_available: true }]
         )
         setOriginalVariantIds(loadedVariants.map((v) => v.id!).filter(Boolean))
+        if (data.product_type === "pack" || data.category === "Packs") {
+          setPackPrice(loadedVariants[0]?.price ?? "")
+        }
 
         // Images
         const loadedImages: ImageInput[] = (data.product_images || [])
@@ -341,12 +363,26 @@ export default function EditProductPage() {
       return
     }
 
-    if (variants.length === 0) {
-      const msg = "Veuillez renseigner au moins une variante de format."
-      setError(msg)
-      toast.error(msg)
-      return
-    }
+    if (productType === "pack") {
+      if (packItems.length === 0) {
+        const msg = "Veuillez ajouter au moins un parfum dans le contenu du pack."
+        setError(msg)
+        toast.error(msg)
+        return
+      }
+      if (packPrice === "" || Number(packPrice) <= 0 || isNaN(Number(packPrice))) {
+        const msg = "Veuillez saisir un prix valide pour le pack (supérieur à 0 DH)."
+        setError(msg)
+        toast.error(msg)
+        return
+      }
+    } else {
+      if (variants.length === 0) {
+        const msg = "Veuillez renseigner au moins une variante de format."
+        setError(msg)
+        toast.error(msg)
+        return
+      }
 
     // Validate variants constraints
     const sizesSet = new Set<number>()
@@ -381,8 +417,7 @@ export default function EditProductPage() {
       }
       sizesSet.add(size)
     }
-
-    // Filter valid images
+    }
     const validImages = images
       .map((img) => ({
         ...img,
@@ -437,7 +472,33 @@ export default function EditProductPage() {
       }
 
       // 4. Synchronize Variants
-      const currentVariantIds = variants.map((v) => v.id).filter(Boolean) as string[]
+      const variantsPayload =
+        productType === "pack"
+          ? [
+              {
+                ...(variants[0]?.id ? { id: variants[0].id } : {}),
+                product_id: productId,
+                size_ml: Math.max(1, packTotalMl || 20),
+                price: Number(packPrice),
+                stock_quantity: 9999,
+                is_available: true,
+                updated_at: new Date().toISOString(),
+              },
+            ]
+          : variants.map((v) => {
+              const item: any = {
+                product_id: productId,
+                size_ml: Number(v.size_ml),
+                price: Number(v.price),
+                stock_quantity: Number(v.stock_quantity),
+                is_available: Boolean(v.is_available),
+                updated_at: new Date().toISOString(),
+              }
+              if (v.id) item.id = v.id
+              return item
+            })
+
+      const currentVariantIds = variantsPayload.map((v: any) => v.id).filter(Boolean) as string[]
       const variantsToDelete = originalVariantIds.filter(
         (id) => !currentVariantIds.includes(id)
       )
@@ -449,19 +510,6 @@ export default function EditProductPage() {
           .in("id", variantsToDelete)
       }
 
-      const variantsPayload = variants.map((v) => {
-        const item: any = {
-          product_id: productId,
-          size_ml: Number(v.size_ml),
-          price: Number(v.price),
-          stock_quantity: Number(v.stock_quantity),
-          is_available: Boolean(v.is_available),
-          updated_at: new Date().toISOString(),
-        }
-        if (v.id) item.id = v.id
-        return item
-      })
-
       const { error: variantsUpsertErr } = await supabase
         .from("product_variants")
         .upsert(variantsPayload)
@@ -470,6 +518,29 @@ export default function EditProductPage() {
         throw new Error(
           `Erreur lors de la mise à jour des formats : ${variantsUpsertErr.message}`
         )
+      }
+
+      // 4b. Synchronize Pack Items
+      await supabase
+        .from("pack_items")
+        .delete()
+        .eq("pack_product_id", productId)
+
+      if (productType === "pack") {
+        if (packItems.length === 0) {
+          throw new Error("Veuillez ajouter au moins un parfum dans le contenu du pack.")
+        }
+        const packPayload = packItems.map((pi) => ({
+          pack_product_id: productId,
+          component_variant_id: pi.component_variant_id,
+          quantity: pi.quantity,
+        }))
+        const { error: packErr } = await supabase
+          .from("pack_items")
+          .insert(packPayload)
+        if (packErr) {
+          throw new Error(`Erreur lors de la mise à jour du pack : ${packErr.message}`)
+        }
       }
 
       // 5. Synchronize Images
@@ -710,11 +781,20 @@ export default function EditProductPage() {
               </label>
               <select
                 value={productType}
-                onChange={(e) => setProductType(e.target.value as any)}
+                onChange={(e) => {
+                  const nextType = e.target.value as "decant" | "perfume_complet" | "pack"
+                  setProductType(nextType)
+                  if (nextType === "pack") {
+                    setCategory("Packs")
+                  } else if (category === "Packs") {
+                    setCategory("Mixte")
+                  }
+                }}
                 className="w-full px-3 py-2 rounded-lg border border-[#dfddd7] bg-white text-xs text-[#171716] focus:outline-none focus:border-[#171716]"
               >
                 <option value="decant">Décant (Échantillon)</option>
                 <option value="perfume_complet">Flacon Complet</option>
+                <option value="pack">Pack (Coffret / Duo)</option>
               </select>
             </div>
 
@@ -803,7 +883,19 @@ export default function EditProductPage() {
           </div>
         </section>
 
+        {productType === "pack" && (
+          <PackBuilder
+            items={packItems}
+            onChange={setPackItems}
+            packPrice={packPrice}
+            onPackPriceChange={setPackPrice}
+            onTotalMlChange={setPackTotalMl}
+            excludeProductId={productId}
+          />
+        )}
+
         {/* SECTION 3: Variantes de Format */}
+        {productType !== "pack" && (
         <section className="bg-white rounded-xl border border-[#eae7e1] p-6 lg:p-8 space-y-6 shadow-sm">
           <div className="flex items-center justify-between pb-4 border-b border-[#f2f0eb]">
             <div className="flex items-center gap-2.5">
@@ -945,6 +1037,7 @@ export default function EditProductPage() {
             ))}
           </div>
         </section>
+        )}
 
         {/* SECTION 4: Galerie d'Images & Téléversement */}
         <section className="bg-white rounded-xl border border-[#eae7e1] p-6 lg:p-8 space-y-6 shadow-sm">

@@ -55,6 +55,7 @@ export interface ProductRecord {
   updated_at: string
   product_variants?: ProductVariant[]
   product_images?: ProductImage[]
+  pack_stock?: number | null
 }
 
 export interface ToggleConfirmation {
@@ -136,6 +137,40 @@ export default function AdminProductsPage() {
         .eq("product_id", product.id)
 
       if (updateError) throw updateError
+
+      // If a perfume is marked out of stock, also mark any packs containing it as out of stock.
+      // When marked back in stock, packs remain out of stock until enabled manually.
+      if (!newAvailability && product.product_type !== "pack") {
+        const variantIds = (product.product_variants || [])
+          .map((v) => v.id)
+          .filter(Boolean)
+
+        if (variantIds.length > 0) {
+          const { data: affectedPackRows } = await supabase
+            .from("pack_items")
+            .select("pack_product_id")
+            .in("component_variant_id", variantIds)
+
+          const affectedPackIds = Array.from(
+            new Set(
+              (affectedPackRows || []).map((r: any) => String(r.pack_product_id))
+            )
+          )
+
+          if (affectedPackIds.length > 0) {
+            await supabase
+              .from("product_variants")
+              .update({
+                is_available: false,
+                updated_at: new Date().toISOString(),
+              })
+              .in("product_id", affectedPackIds)
+          }
+        }
+      }
+
+      // Reload all products from DB so pack statuses and stock reflect the change
+      await fetchProducts()
 
       if (newAvailability) {
         toast.success(`« ${product.name} » est maintenant disponible en stock`)
@@ -271,7 +306,55 @@ export default function AdminProductsPage() {
         throw new Error(fetchError.message)
       }
 
-      setProducts(data || [])
+      const rawProducts: ProductRecord[] = data || []
+      const packIds = rawProducts
+        .filter((p) => p.product_type === "pack" || p.category === "Packs")
+        .map((p) => p.id)
+
+      if (packIds.length > 0) {
+        try {
+          const { data: packRows } = await supabase
+            .from("pack_items")
+            .select(
+              `
+              pack_product_id,
+              quantity,
+              product_variants (
+                stock_quantity,
+                is_available
+              )
+            `
+            )
+            .in("pack_product_id", packIds)
+
+          if (Array.isArray(packRows)) {
+            const packStockMap = new Map<string, number>()
+            for (const row of packRows as any[]) {
+              const packId = String(row.pack_product_id)
+              const qty = Math.max(1, Number(row.quantity) || 1)
+              const comp = row.product_variants
+              const availableUnits =
+                comp && comp.is_available
+                  ? Math.floor((Number(comp.stock_quantity) || 0) / qty)
+                  : 0
+              const prev = packStockMap.get(packId)
+              packStockMap.set(
+                packId,
+                prev === undefined ? availableUnits : Math.min(prev, availableUnits)
+              )
+            }
+            for (const p of rawProducts) {
+              if (packStockMap.has(p.id)) {
+                p.pack_stock = packStockMap.get(p.id) ?? null
+              }
+            }
+          }
+        } catch {
+          // Ignore if pack_items table is not migrated yet
+        }
+      }
+
+      setProducts(rawProducts)
       if (isManualRefresh) {
         toast.success("Catalogue actualisé avec succès")
       }
@@ -396,6 +479,7 @@ export default function AdminProductsPage() {
             <option value="all">Tous les types</option>
             <option value="decant">Décants</option>
             <option value="perfume_complet">Flacons complets</option>
+            <option value="pack">Packs</option>
           </select>
 
           <select
@@ -528,8 +612,13 @@ export default function AdminProductsPage() {
                     ...(product.product_variants || []),
                   ].sort((a, b) => a.size_ml - b.size_ml)
 
-                  // Availability check across variants
-                  const isAvailable = sortedVariants.some((v) => v.is_available)
+                  // Availability check across variants (and component stock for packs)
+                  const isAvailable =
+                    sortedVariants.some((v) => v.is_available) &&
+                    (product.product_type !== "pack" ||
+                      product.pack_stock === undefined ||
+                      product.pack_stock === null ||
+                      product.pack_stock > 0)
                   const isTogglingAvailability = togglingAvailabilityId === product.id
                   const isToggling = togglingId === product.id
 
@@ -592,15 +681,18 @@ export default function AdminProductsPage() {
                       <td className="py-3.5 px-4">
                         <div className="space-y-1">
                           <span
-                            className={`inline-block px-2 py-0.5 rounded text-[10px] font-medium uppercase tracking-wider ${
-                              product.product_type === "decant"
+                            className={`inline-block px-2 py-0.5 rounded text-[10px] font-medium uppercase tracking-wider ${product.product_type === "pack"
+                              ? "bg-[#faf6ee] text-[#8a7250] border border-[#e9dec7]"
+                              : product.product_type === "decant"
                                 ? "bg-[#f5f2ec] text-[#6d665b] border border-[#e5e1d7]"
                                 : "bg-[#edeae3] text-[#171716] border border-[#dedad1]"
-                            }`}
+                              }`}
                           >
-                            {product.product_type === "decant"
-                              ? "Décant"
-                              : "Flacon Complet"}
+                            {product.product_type === "pack"
+                              ? "Pack"
+                              : product.product_type === "decant"
+                                ? "Décant"
+                                : "Flacon Complet"}
                           </span>
                           <p className="text-[11px] text-[#706e68]">
                             {product.category || "Standard"}
@@ -631,12 +723,22 @@ export default function AdminProductsPage() {
                               ))}
                             </div>
                             <p className="text-[10px] text-[#8c8982]">
-                              Stock total:{" "}
-                              {sortedVariants.reduce(
-                                (acc, cur) => acc + (cur.stock_quantity || 0),
-                                0
-                              )}{" "}
-                              unités
+                              {product.product_type === "pack" ? (
+                                typeof product.pack_stock === "number" ? (
+                                  <>Stock pack: {product.pack_stock} unités</>
+                                ) : (
+                                  <>Stock selon composants</>
+                                )
+                              ) : (
+                                <>
+                                  Stock total:{" "}
+                                  {sortedVariants.reduce(
+                                    (acc, cur) => acc + (cur.stock_quantity || 0),
+                                    0
+                                  )}{" "}
+                                  unités
+                                </>
+                              )}
                             </p>
                           </div>
                         ) : (
@@ -660,23 +762,19 @@ export default function AdminProductsPage() {
                                 ? "En stock — Cliquez pour marquer en rupture"
                                 : "En rupture — Cliquez pour marquer disponible en stock"
                             }
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-medium transition-all cursor-pointer ${
-                              isAvailable
-                                ? "bg-[#ecfdf5] text-[#065f46] border border-[#a7f3d0] hover:bg-[#d1fae5]"
-                                : "bg-[#fef2f2] text-[#991b1b] border border-[#fecaca] hover:bg-[#fee2e2]"
-                            } ${
-                              isTogglingAvailability ? "opacity-50 pointer-events-none" : ""
-                            }`}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-medium transition-all cursor-pointer ${isAvailable
+                              ? "bg-[#ecfdf5] text-[#065f46] border border-[#a7f3d0] hover:bg-[#d1fae5]"
+                              : "bg-[#fef2f2] text-[#991b1b] border border-[#fecaca] hover:bg-[#fee2e2]"
+                              } ${isTogglingAvailability ? "opacity-50 pointer-events-none" : ""
+                              }`}
                           >
                             <span
-                              className={`relative inline-flex h-3.5 w-6 shrink-0 items-center rounded-full transition-colors duration-200 ease-in-out ${
-                                isAvailable ? "bg-[#059669]" : "bg-[#d1d5db]"
-                              }`}
+                              className={`relative inline-flex h-3.5 w-6 shrink-0 items-center rounded-full transition-colors duration-200 ease-in-out ${isAvailable ? "bg-[#059669]" : "bg-[#d1d5db]"
+                                }`}
                             >
                               <span
-                                className={`inline-block h-2.5 w-2.5 transform rounded-full bg-white shadow-xs transition duration-200 ease-in-out ${
-                                  isAvailable ? "translate-x-3" : "translate-x-0.5"
-                                }`}
+                                className={`inline-block h-2.5 w-2.5 transform rounded-full bg-white shadow-xs transition duration-200 ease-in-out ${isAvailable ? "translate-x-3" : "translate-x-0.5"
+                                  }`}
                               />
                             </span>
                             <span>
@@ -707,21 +805,18 @@ export default function AdminProductsPage() {
                               ? "Publié sur la boutique — Cliquez pour masquer"
                               : "Masqué — Cliquez pour publier sur la boutique"
                           }
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-medium transition-all cursor-pointer ${
-                            product.is_active
-                              ? "bg-[#faf8f5] text-[#171716] border border-[#dfddd7] hover:bg-[#f2efe9]"
-                              : "bg-[#f3f4f6] text-[#6b7280] border border-[#e5e7eb] hover:bg-[#e5e7eb]"
-                          } ${isToggling ? "opacity-50 pointer-events-none" : ""}`}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-medium transition-all cursor-pointer ${product.is_active
+                            ? "bg-[#faf8f5] text-[#171716] border border-[#dfddd7] hover:bg-[#f2efe9]"
+                            : "bg-[#f3f4f6] text-[#6b7280] border border-[#e5e7eb] hover:bg-[#e5e7eb]"
+                            } ${isToggling ? "opacity-50 pointer-events-none" : ""}`}
                         >
                           <span
-                            className={`relative inline-flex h-3.5 w-6 shrink-0 items-center rounded-full transition-colors duration-200 ease-in-out ${
-                              product.is_active ? "bg-[#171716]" : "bg-[#d1d5db]"
-                            }`}
+                            className={`relative inline-flex h-3.5 w-6 shrink-0 items-center rounded-full transition-colors duration-200 ease-in-out ${product.is_active ? "bg-[#171716]" : "bg-[#d1d5db]"
+                              }`}
                           >
                             <span
-                              className={`inline-block h-2.5 w-2.5 transform rounded-full bg-white shadow-xs transition duration-200 ease-in-out ${
-                                product.is_active ? "translate-x-3" : "translate-x-0.5"
-                              }`}
+                              className={`inline-block h-2.5 w-2.5 transform rounded-full bg-white shadow-xs transition duration-200 ease-in-out ${product.is_active ? "translate-x-3" : "translate-x-0.5"
+                                }`}
                             />
                           </span>
                           <span>
@@ -875,15 +970,14 @@ export default function AdminProductsPage() {
           <div className="bg-white rounded-2xl border border-[#eae7e1] shadow-2xl max-w-md w-full p-6 space-y-5 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-start gap-3.5">
               <div
-                className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${
-                  toggleConfirm.type === "availability"
-                    ? toggleConfirm.nextValue
-                      ? "bg-[#ecfdf5] text-[#059669]"
-                      : "bg-[#fef2f2] text-[#b91c1c]"
-                    : toggleConfirm.nextValue
+                className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${toggleConfirm.type === "availability"
+                  ? toggleConfirm.nextValue
+                    ? "bg-[#ecfdf5] text-[#059669]"
+                    : "bg-[#fef2f2] text-[#b91c1c]"
+                  : toggleConfirm.nextValue
                     ? "bg-[#f5f2ec] text-[#171716]"
                     : "bg-[#f3f4f6] text-[#706e68]"
-                }`}
+                  }`}
               >
                 {toggleConfirm.type === "availability" ? (
                   toggleConfirm.nextValue ? (
@@ -905,8 +999,8 @@ export default function AdminProductsPage() {
                       ? "Remettre en stock ?"
                       : "Marquer en rupture de stock ?"
                     : toggleConfirm.nextValue
-                    ? "Publier sur la vitrine ?"
-                    : "Masquer de la vitrine ?"}
+                      ? "Publier sur la vitrine ?"
+                      : "Masquer de la vitrine ?"}
                 </h3>
 
                 <p className="text-xs text-[#706e68] leading-relaxed">
@@ -964,11 +1058,10 @@ export default function AdminProductsPage() {
                 type="button"
                 disabled={confirmingToggle}
                 onClick={executeToggleConfirm}
-                className={`px-4 py-2 rounded-lg text-white text-xs font-medium flex items-center gap-1.5 transition-colors shadow-xs disabled:opacity-50 cursor-pointer ${
-                  toggleConfirm.type === "availability" && !toggleConfirm.nextValue
-                    ? "bg-[#b91c1c] hover:bg-[#991b1b]"
-                    : "bg-[#171716] hover:bg-[#2b2a27]"
-                }`}
+                className={`px-4 py-2 rounded-lg text-white text-xs font-medium flex items-center gap-1.5 transition-colors shadow-xs disabled:opacity-50 cursor-pointer ${toggleConfirm.type === "availability" && !toggleConfirm.nextValue
+                  ? "bg-[#b91c1c] hover:bg-[#991b1b]"
+                  : "bg-[#171716] hover:bg-[#2b2a27]"
+                  }`}
               >
                 {confirmingToggle ? (
                   <>
