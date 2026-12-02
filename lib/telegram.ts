@@ -1,11 +1,21 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 
+export interface OrderNotificationItem {
+  product_name: string
+  size_ml?: number | null
+  quantity: number
+}
+
 export interface OrderNotificationData {
   id: string
   order_number: string | null
+  customer_name?: string | null
+  customer_phone?: string | null
   total_price: number | string
-  payment_status: string
+  payment_status?: string
   status: string
+  delivery_address?: string | null
+  items?: OrderNotificationItem[] | null
 }
 
 export interface TelegramSendResult {
@@ -20,9 +30,13 @@ export interface ClaimedOutboxNotification {
   outbox_id: string
   order_id: string
   order_number: string | null
+  customer_name?: string | null
+  customer_phone?: string | null
   total_price: number | string
   payment_status: string
   status: string
+  delivery_address?: string | null
+  items?: OrderNotificationItem[] | null
   attempts: number
   max_attempts: number
 }
@@ -72,19 +86,74 @@ export function formatOrderTelegramMessage(order: OrderNotificationData): string
     ? numericTotal.toFixed(2)
     : String(order.total_price)
 
-  return [
+  const itemLines = (order.items ?? [])
+    .filter(
+      (item) =>
+        item &&
+        typeof item.product_name === "string" &&
+        item.product_name.trim().length > 0
+    )
+    .map((item) => {
+      const name = item.product_name.trim()
+      const qty =
+        Number.isFinite(Number(item.quantity)) && Number(item.quantity) > 0
+          ? Number(item.quantity)
+          : 1
+      const hasSize =
+        item.size_ml !== null &&
+        item.size_ml !== undefined &&
+        Number.isFinite(Number(item.size_ml)) &&
+        Number(item.size_ml) > 0
+      return hasSize
+        ? `• ${name} (${Number(item.size_ml)} ML × ${qty})`
+        : `• ${name} × ${qty}`
+    })
+
+  const customerName =
+    typeof order.customer_name === "string"
+      ? order.customer_name.trim()
+      : ""
+
+  const customerPhone =
+    typeof order.customer_phone === "string"
+      ? order.customer_phone.trim()
+      : ""
+
+  const deliveryAddress =
+    typeof order.delivery_address === "string"
+      ? order.delivery_address.trim()
+      : ""
+
+  const lines = [
     "🛍️ NEW ORDER RECEIVED!",
     "",
     `Order ID: #${displayOrderId}`,
+  ]
+
+  if (customerName.length > 0) {
+    lines.push("", `Client: ${customerName}`)
+  }
+
+  if (customerPhone.length > 0) {
+    lines.push("", `Phone: ${customerPhone}`)
+  }
+
+  if (itemLines.length > 0) {
+    lines.push("", "Products:", ...itemLines)
+  }
+
+  if (deliveryAddress.length > 0) {
+    lines.push("", `Delivery Address: ${deliveryAddress}`)
+  }
+
+  lines.push(
     "",
     `Total: MAD ${formattedTotal}`,
     "",
-    `Payment Status: ${order.payment_status}`,
-    "",
-    `Order Status: ${order.status}`,
-    "",
-    "Please check the admin dashboard.",
-  ].join("\n")
+    "Please check the admin dashboard."
+  )
+
+  return lines.join("\n")
 }
 
 /**
@@ -219,9 +288,13 @@ export async function processTelegramOutbox(
         {
           id: item.order_id,
           order_number: item.order_number,
+          customer_name: item.customer_name,
+          customer_phone: item.customer_phone,
           total_price: item.total_price,
           payment_status: item.payment_status,
           status: item.status,
+          delivery_address: item.delivery_address,
+          items: item.items,
         },
         {
           fetchImpl: options?.fetchImpl,

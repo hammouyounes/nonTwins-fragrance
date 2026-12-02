@@ -258,7 +258,7 @@ BEGIN
   FROM jsonb_array_elements(v_prepared_items) AS x;
 
   -- Enqueue Telegram notification atomically inside the same order transaction
-  -- Excludes cancelled orders and stores zero customer PII in the outbox payload
+  -- Excludes cancelled orders and omits passwords and payment card data
   IF v_order.status IS DISTINCT FROM 'cancelled' THEN
     INSERT INTO public.notification_outbox (
       order_id,
@@ -276,9 +276,25 @@ BEGIN
       pg_catalog.jsonb_build_object(
         'id', v_order.id,
         'order_number', v_order.order_number,
+        'customer_name', v_order.customer_name,
+        'customer_phone', v_order.customer_phone,
         'total_price', v_order.total_price,
         'payment_status', v_order.payment_status,
-        'status', v_order.status
+        'status', v_order.status,
+        'delivery_address', v_order.delivery_address,
+        'items', COALESCE(
+          (
+            SELECT pg_catalog.jsonb_agg(
+              pg_catalog.jsonb_build_object(
+                'product_name', item->>'product_name',
+                'size_ml', (item->>'size_ml')::integer,
+                'quantity', (item->>'quantity')::integer
+              )
+            )
+            FROM pg_catalog.jsonb_array_elements(v_prepared_items) AS item
+          ),
+          '[]'::jsonb
+        )
       ),
       0,
       6,
@@ -389,9 +405,27 @@ BEGIN
         'outbox_id', u.outbox_id,
         'order_id', o.id,
         'order_number', o.order_number,
+        'customer_name', o.customer_name,
+        'customer_phone', o.customer_phone,
         'total_price', o.total_price,
         'payment_status', o.payment_status,
         'status', o.status,
+        'delivery_address', o.delivery_address,
+        'items', COALESCE(
+          (
+            SELECT pg_catalog.jsonb_agg(
+              pg_catalog.jsonb_build_object(
+                'product_name', oi.product_name,
+                'size_ml', oi.size_ml,
+                'quantity', oi.quantity
+              )
+              ORDER BY oi.created_at ASC
+            )
+            FROM public.order_items oi
+            WHERE oi.order_id = o.id
+          ),
+          '[]'::jsonb
+        ),
         'attempts', u.attempts,
         'max_attempts', u.max_attempts
       )
