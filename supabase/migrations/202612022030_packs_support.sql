@@ -35,7 +35,7 @@ CREATE POLICY "Public can read active pack items"
       SELECT 1
       FROM public.products p
       WHERE p.id = pack_items.pack_product_id
-        AND (p.is_active = true OR public.is_admin())
+        AND p.is_active = true
     )
   );
 

@@ -15,9 +15,97 @@ export default async function HomePage() {
   const featured = allProducts.filter((p) => p.bestseller || p.featured)
   const displayProducts = (featured.length > 0 ? featured : allProducts).slice(0, 4)
 
+  const categoryCards = [
+    {
+      index: "01",
+      title: "Collection",
+      subtitle: "Tous nos parfums",
+      href: "/parfums",
+      image: "/images/categories/categorie-collection.webp",
+      count: allProducts.length,
+    },
+    {
+      index: "02",
+      title: "Homme",
+      subtitle: "Sillages de caractère",
+      href: "/parfums?categorie=Homme",
+      image: "/images/categories/categorie-homme.webp",
+      count: allProducts.filter((p) => p.category?.toLowerCase() === "homme").length,
+    },
+    {
+      index: "03",
+      title: "Femme",
+      subtitle: "Signatures singulières",
+      href: "/parfums?categorie=Femme",
+      image: "/images/categories/categoris-femme.webp",
+      count: allProducts.filter((p) => p.category?.toLowerCase() === "femme").length,
+    },
+    {
+      index: "04",
+      title: "Packs",
+      subtitle: "Duos & coffrets",
+      href: "/parfums?categorie=Packs",
+      image: "/images/categories/packs-bg.webp",
+      count: allProducts.filter(
+        (p) =>
+          p.productType === "pack" || p.category?.toLowerCase() === "packs"
+      ).length,
+    },
+  ]
+
   return (
     <main>
       <HeroCarousel />
+      <section
+        aria-label="Catégories de parfums"
+        className="px-[5.5%] md:px-[7%] lg:px-[9.5%] pt-10 pb-2"
+      >
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
+          {categoryCards.map((cat) => (
+            <Link
+              key={cat.title}
+              href={cat.href}
+              className="group relative overflow-hidden rounded-xl aspect-[3/4] sm:aspect-[2/3] flex flex-col justify-between p-4 sm:p-5 border border-[#eae7e1] bg-[#171716]"
+            >
+              <Image
+                src={cat.image}
+                alt={cat.title}
+                fill
+                sizes="(max-width: 1024px) 50vw, 25vw"
+                className="object-cover object-center transition-transform duration-500 group-hover:scale-105"
+              />
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-black/25 transition-opacity duration-300 group-hover:from-black/85"
+              />
+
+              <div className="relative z-10 flex items-center justify-between">
+                <span className="text-[10px] font-medium tracking-[0.16em] text-[#dfcaa7]">
+                  {cat.index}
+                </span>
+                <ArrowUpRight
+                  size={16}
+                  className="text-white/80 group-hover:text-white group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform"
+                />
+              </div>
+
+              <div className="relative z-10">
+                <h2 className="font-serif text-xl sm:text-2xl font-normal text-white leading-tight">
+                  {cat.title}
+                </h2>
+                <div className="flex items-center justify-between gap-2 mt-1">
+                  <span className="text-[11px] text-white/80">
+                    {cat.subtitle}
+                  </span>
+                  <span className="text-[10px] text-[#dfcaa7] font-medium shrink-0">
+                    {cat.count}
+                  </span>
+                </div>
+              </div>
+            </Link>
+          ))}
+        </div>
+      </section>
       <section className="bestsellers section-pad">
         <SectionHeading
           eyebrow="Sélection nonTwins"

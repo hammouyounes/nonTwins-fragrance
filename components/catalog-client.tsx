@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { Search, SlidersHorizontal } from "lucide-react"
 import type { Product } from "@/lib/products"
@@ -27,6 +27,14 @@ const SORT_OPTIONS: SelectOption[] = [
   { value: "desc", label: "Prix décroissant" },
 ]
 
+function normalizeCategoryParam(raw: string | null): string {
+  if (!raw) return "Toutes les familles"
+  const matched = CATEGORY_OPTIONS.find(
+    (opt) => opt.value.toLowerCase() === raw.trim().toLowerCase()
+  )
+  return matched ? matched.value : raw.trim()
+}
+
 export function CatalogClient({
   initialProducts,
 }: {
@@ -35,11 +43,15 @@ export function CatalogClient({
   const params = useSearchParams()
   const [query, setQuery] = useState("")
   const [brand, setBrand] = useState("Tous les créateurs")
-  const [category, setCategory] = useState(
-    params.get("categorie") ?? "Toutes les familles"
+  const [category, setCategory] = useState(() =>
+    normalizeCategoryParam(params.get("categorie"))
   )
   const [availability, setAvailability] = useState("Tous les parfums")
   const [sort, setSort] = useState("featured")
+
+  useEffect(() => {
+    setCategory(normalizeCategoryParam(params.get("categorie")))
+  }, [params])
 
   const brands = useMemo(() => {
     return Array.from(new Set(initialProducts.map((p) => p.brand).filter(Boolean)))
@@ -59,7 +71,9 @@ export function CatalogClient({
 
         const matchesCategory =
           category === "Toutes les familles" ||
-          p.category?.toLowerCase() === category.toLowerCase()
+          (category.toLowerCase() === "packs"
+            ? p.productType === "pack" || p.category?.toLowerCase() === "packs"
+            : p.category?.toLowerCase() === category.toLowerCase())
 
         const hasAvailable = p.sizes.some((s) => s.available)
         const matchesAvailability =
