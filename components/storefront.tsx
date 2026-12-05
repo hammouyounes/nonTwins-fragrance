@@ -2,6 +2,7 @@
 import Link from "next/link"
 import Image from "next/image"
 import { useState } from "react"
+import { usePathname } from "next/navigation"
 import { Menu, ShoppingBag, ArrowUpRight, X, MessageCircle } from "lucide-react"
 import type { Product } from "@/lib/products"
 import { formatPrice } from "@/lib/products"
@@ -12,12 +13,25 @@ export function Header(){const {count}=useCart();const [open,setOpen]=useState(f
 export function WhatsAppFloat(){const message=encodeURIComponent("Bonjour nonTwins ! Je souhaite en savoir plus sur vos parfums.");return <a className="whatsapp-float" href={`https://wa.me/${WHATSAPP_PHONE}?text=${message}`} target="_blank" rel="noreferrer" aria-label="Contacter nonTwins sur WhatsApp" title="Contacter nonTwins sur WhatsApp"><MessageCircle aria-hidden="true" size={25}/></a>}
 export function Footer(){return <footer className="footer" id="contact"><div className="footer-main"><div><Link className="wordmark" href="/">nonTwins<span className="wordmark-dot">.</span></Link><p className="footer-copy">L&apos;essence des grandes maisons,<br/>dans le format qui vous ressemble.</p></div><div><span className="footer-label">Explorer</span><Link href="/parfums">Nos parfums</Link><a href="/#histoire">Notre histoire</a><Link href="/panier">Votre panier</Link></div><div><span className="footer-label">Restons en contact</span><a href="https://instagram.com" target="_blank" rel="noreferrer">Instagram <ArrowUpRight size={13}/></a><a href={`https://wa.me/${WHATSAPP_PHONE}`} target="_blank" rel="noreferrer">WhatsApp <ArrowUpRight size={13}/></a><a href="mailto:bonjour@nontwins.ma">bonjour@nontwins.ma</a></div></div><div className="footer-bottom"><span>© 2026 nonTwins. Tous droits réservés.</span><span>Créé avec soin, au Maroc.</span></div></footer>}
 export function ProductCard({product,index=0}:{product:Product;index?:number}){
+  const pathname = usePathname()
   const starting = Math.min(...product.sizes.map((s) => s.price))
   const available = product.sizes.some((s) => s.available)
+  const handleCardNavigate = () => {
+    if (typeof window === "undefined") return
+    if (pathname === "/parfums") {
+      sessionStorage.setItem(
+        "nontwins_catalog_back_url",
+        `${window.location.pathname}${window.location.search}`
+      )
+    } else {
+      sessionStorage.removeItem("nontwins_catalog_back_url")
+    }
+  }
   return (
     <article
       className={`product-card ${!available ? "product-card-unavailable" : ""}`}
       style={{ animationDelay: `${index * 70}ms` }}
+      onClickCapture={handleCardNavigate}
     >
       <Link
         className="product-image"

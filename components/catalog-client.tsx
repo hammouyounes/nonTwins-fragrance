@@ -1,7 +1,7 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
-import { useSearchParams } from "next/navigation"
+import { useCallback, useEffect, useMemo, useState } from "react"
+import { useRouter, useSearchParams } from "next/navigation"
 import { Search, SlidersHorizontal } from "lucide-react"
 import type { Product } from "@/lib/products"
 import { ProductCard } from "@/components/storefront"
@@ -40,18 +40,87 @@ export function CatalogClient({
 }: {
   initialProducts: Product[]
 }) {
+  const router = useRouter()
   const params = useSearchParams()
-  const [query, setQuery] = useState("")
-  const [brand, setBrand] = useState("Tous les créateurs")
+  const [query, setQuery] = useState(() => params.get("q") ?? "")
+  const [brand, setBrand] = useState(
+    () => params.get("createur") ?? "Tous les créateurs"
+  )
   const [category, setCategory] = useState(() =>
     normalizeCategoryParam(params.get("categorie"))
   )
-  const [availability, setAvailability] = useState("Tous les parfums")
-  const [sort, setSort] = useState("featured")
+  const [availability, setAvailability] = useState(
+    () => params.get("disponibilite") ?? "Tous les parfums"
+  )
+  const [sort, setSort] = useState(() => params.get("tri") ?? "featured")
 
   useEffect(() => {
+    setQuery(params.get("q") ?? "")
+    setBrand(params.get("createur") ?? "Tous les créateurs")
     setCategory(normalizeCategoryParam(params.get("categorie")))
+    setAvailability(params.get("disponibilite") ?? "Tous les parfums")
+    setSort(params.get("tri") ?? "featured")
   }, [params])
+
+  const syncUrl = useCallback(
+    (next: {
+      query: string
+      brand: string
+      category: string
+      availability: string
+      sort: string
+    }) => {
+      const sp = new URLSearchParams()
+      if (next.query.trim()) sp.set("q", next.query)
+      if (next.brand !== "Tous les créateurs") sp.set("createur", next.brand)
+      if (next.category !== "Toutes les familles") {
+        sp.set("categorie", next.category)
+      }
+      if (next.availability !== "Tous les parfums") {
+        sp.set("disponibilite", next.availability)
+      }
+      if (next.sort !== "featured") sp.set("tri", next.sort)
+
+      const qs = sp.toString()
+      const targetUrl = qs ? `/parfums?${qs}` : "/parfums"
+      router.replace(targetUrl, { scroll: false })
+    },
+    [router]
+  )
+
+  const handleQueryChange = (val: string) => {
+    setQuery(val)
+    syncUrl({ query: val, brand, category, availability, sort })
+  }
+
+  const handleBrandChange = (val: string) => {
+    setBrand(val)
+    syncUrl({ query, brand: val, category, availability, sort })
+  }
+
+  const handleCategoryChange = (val: string) => {
+    setCategory(val)
+    syncUrl({ query, brand, category: val, availability, sort })
+  }
+
+  const handleAvailabilityChange = (val: string) => {
+    setAvailability(val)
+    syncUrl({ query, brand, category, availability: val, sort })
+  }
+
+  const handleSortChange = (val: string) => {
+    setSort(val)
+    syncUrl({ query, brand, category, availability, sort: val })
+  }
+
+  const handleClearFilters = () => {
+    setQuery("")
+    setBrand("Tous les créateurs")
+    setCategory("Toutes les familles")
+    setAvailability("Tous les parfums")
+    setSort("featured")
+    router.replace("/parfums", { scroll: false })
+  }
 
   const brands = useMemo(() => {
     return Array.from(new Set(initialProducts.map((p) => p.brand).filter(Boolean)))
@@ -121,7 +190,7 @@ export function CatalogClient({
           <Search size={17} />
           <input
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => handleQueryChange(e.target.value)}
             placeholder="Rechercher un parfum ou une maison"
             aria-label="Rechercher un parfum ou une maison"
           />
@@ -133,7 +202,7 @@ export function CatalogClient({
 
         <SelectField
           value={brand}
-          onValueChange={setBrand}
+          onValueChange={handleBrandChange}
           options={[
             { value: "Tous les créateurs", label: "Tous les créateurs" },
             ...brands.map((b) => ({ value: b, label: b })),
@@ -145,7 +214,7 @@ export function CatalogClient({
 
         <SelectField
           value={category}
-          onValueChange={setCategory}
+          onValueChange={handleCategoryChange}
           options={CATEGORY_OPTIONS}
           label="Famille"
           ariaLabel="Filtrer par famille"
@@ -154,7 +223,7 @@ export function CatalogClient({
 
         <SelectField
           value={availability}
-          onValueChange={setAvailability}
+          onValueChange={handleAvailabilityChange}
           options={AVAILABILITY_OPTIONS}
           label="Disponibilité"
           ariaLabel="Filtrer par disponibilité"
@@ -163,7 +232,7 @@ export function CatalogClient({
 
         <SelectField
           value={sort}
-          onValueChange={setSort}
+          onValueChange={handleSortChange}
           options={SORT_OPTIONS}
           label="Trier par"
           ariaLabel="Trier les parfums"
@@ -179,7 +248,17 @@ export function CatalogClient({
       </div>
 
       {filtered.length > 0 ? (
-        <div className="product-grid">
+        <div
+          className="product-grid"
+          onClickCapture={() => {
+            if (typeof window !== "undefined") {
+              sessionStorage.setItem(
+                "nontwins_catalog_back_url",
+                `${window.location.pathname}${window.location.search}`
+              )
+            }
+          }}
+        >
           {filtered.map((p, i) => (
             <ProductCard key={p.id} product={p} index={i} />
           ))}
@@ -190,12 +269,7 @@ export function CatalogClient({
           <p>Essayez un autre nom ou modifiez vos filtres.</p>
           <button
             className="text-link"
-            onClick={() => {
-              setQuery("")
-              setBrand("Tous les créateurs")
-              setCategory("Toutes les familles")
-              setAvailability("Tous les parfums")
-            }}
+            onClick={handleClearFilters}
           >
             Effacer les filtres
           </button>

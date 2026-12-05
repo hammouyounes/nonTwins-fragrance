@@ -1,7 +1,7 @@
 "use client"
 import Image from "next/image"
 import Link from "next/link"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { ArrowLeft, Check, Minus, Plus, ShoppingBag, AlertCircle } from "lucide-react"
 import type { Product } from "@/lib/products"
 import { formatPrice } from "@/lib/products"
@@ -18,7 +18,16 @@ export function ProductDetail({ product }: { product: Product }) {
   const [quantity, setQuantity] = useState(1)
   const [added, setAdded] = useState(false)
   const [directOrderOpen, setDirectOrderOpen] = useState(false)
+  const [backHref, setBackHref] = useState("/parfums")
   const { add } = useCart()
+
+  useEffect(() => {
+    if (typeof window === "undefined") return
+    const saved = sessionStorage.getItem("nontwins_catalog_back_url")
+    if (saved && saved.startsWith("/parfums")) {
+      setBackHref(saved)
+    }
+  }, [])
 
   const option =
     product.sizes.find((s) => s.size === size) ||
@@ -30,7 +39,7 @@ export function ProductDetail({ product }: { product: Product }) {
 
   return (
     <main className="detail-page">
-      <Link href="/parfums" className="back-link">
+      <Link href={backHref} className="back-link">
         <ArrowLeft size={15} /> Retour aux parfums
       </Link>
       <div className="detail-grid">
