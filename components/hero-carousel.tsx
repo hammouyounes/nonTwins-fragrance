@@ -39,8 +39,8 @@ const slides: HeroSlide[] = [
       label: "En savoir plus",
       href: "#histoire",
     },
-    imageDesktop: "/images/hero/hero1.webp",
-    imageMobile: "/images/hero/mobile/hero1-mobile.webp",
+    imageDesktop: "/images/hero/hero5.webp",
+    imageMobile: "/images/hero/mobile/hero5-mobile.webp",
     imageAlt: "Flacon de parfum et vaporisateur décant dans une composition minimaliste",
   },
   {
@@ -58,7 +58,7 @@ const slides: HeroSlide[] = [
       href: "/parfums",
     },
     imageDesktop: "/images/hero/hero4.webp",
-    imageMobile: "/images/hero/mobile/hero4-mobile.webp",
+    imageMobile: "/images/hero/mobile/hero2-mobile.webp",
     imageAlt: "Collection de parfums authentiques décantés",
   },
   {
