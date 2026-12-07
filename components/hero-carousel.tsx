@@ -27,12 +27,12 @@ export interface HeroSlide {
 const slides: HeroSlide[] = [
   {
     id: "decouverte",
-    eyebrow: "L'art du parfum, autrement",
+    eyebrow: "L'art du parfum",
     title: "Le luxe du parfum,",
     titleEmphasis: "à votre portée.",
-    description: "Découvrez vos parfums de créateurs préférés en format décant 10 et 20 ML. L'essence des grandes maisons, dans le format qui vous ressemble.",
+    description: "Vos parfums de créateurs en décants 10 et 20 ML.",
     primaryCta: {
-      label: "Découvrir nos parfums",
+      label: "Découvrir",
       href: "/parfums",
     },
     secondaryCta: {
@@ -48,27 +48,27 @@ const slides: HeroSlide[] = [
     eyebrow: "Sélection d'exception",
     title: "Des fragrances rares,",
     titleEmphasis: "en toute liberté.",
-    description: "De Baccarat Rouge à Bleu de Chanel. Testez, portez et changez de signature sans vous engager sur un flacon complet.",
+    description: "Testez et portez les grandes signatures sans flacon complet.",
     primaryCta: {
-      label: "Explorer la collection",
+      label: "La collection",
       href: "/parfums",
     },
     secondaryCta: {
-      label: "Nos bestsellers",
+      label: "Bestsellers",
       href: "/parfums",
     },
-    imageDesktop: "/images/hero/hero2.webp",
-    imageMobile: "/images/hero/mobile/hero2-mobile.webp",
+    imageDesktop: "/images/hero/hero4.webp",
+    imageMobile: "/images/hero/mobile/hero4-mobile.webp",
     imageAlt: "Collection de parfums authentiques décantés",
   },
   {
     id: "authenticite",
-    eyebrow: "Authenticité & Savoir-faire",
+    eyebrow: "Authenticité",
     title: "L'exception dans",
     titleEmphasis: "chaque goutte.",
-    description: "100% fragrances authentiques prélevées à la commande au Maroc avec un soin artisanal absolu. Livraison rapide partout au Royaume.",
+    description: "100% authentiques, préparés à la commande au Maroc.",
     primaryCta: {
-      label: "Commander nos décants",
+      label: "Commander",
       href: "/parfums",
     },
     secondaryCta: {
